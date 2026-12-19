@@ -1,0 +1,66 @@
+name: Build y despliegue web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Validar y empaquetar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validar JavaScript
+        run: node --check js/app.js
+
+      - name: Preparar build estático
+        run: |
+          mkdir -p dist
+          cp -r index.html css js dist/
+
+      - name: Empaquetar artefacto web
+        run: |
+          cd dist
+          zip -r ../rastro-web.zip .
+
+      - name: Subir artefacto descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: rastro-web
+          path: rastro-web.zip
+          retention-days: 14
+
+      - name: Preparar artefacto de Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Publicar en GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Desplegar
+        id: deployment
+        uses: actions/deploy-pages@v4

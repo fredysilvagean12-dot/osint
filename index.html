@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F8FAFC">
+  <meta name="description" content="Rastro: panel de búsqueda OSINT con carga de foto, pistas opcionales, progreso en vivo y síntesis de hallazgos por relevancia.">
+  <title>Rastro · Búsqueda OSINT</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563EB'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Sprite de iconos -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-radar" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5"/>
+        <circle cx="12" cy="12" r="4.5"/>
+        <path d="M12 12l5.4-4.4"/>
+        <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5"/>
+        <path d="M16 16l4.5 4.5"/>
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 15V4"/>
+        <path d="M7.5 8.5 12 4l4.5 4.5"/>
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="3.5"/>
+        <path d="M4.5 20c.8-3.6 3.7-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>
+      </symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+        <path d="m3.5 7 8.5 6 8.5-6"/>
+      </symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24">
+        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92Z"/>
+      </symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24">
+        <path d="M20 10c0 5.5-8 11-8 11S4 15.5 4 10a8 8 0 1 1 16 0Z"/>
+        <circle cx="12" cy="10" r="2.7"/>
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/>
+        <path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/>
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/>
+        <path d="M18.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/>
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m4.5 12.5 5 5 10-11"/>
+      </symbol>
+      <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+        <path d="M7 17 17 7"/>
+        <path d="M8 7h9v9"/>
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path d="m6 9 6 6 6-6"/>
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6 6 18"/>
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
+        <circle cx="15" cy="7" r="2"/>
+        <circle cx="7" cy="17" r="2"/>
+      </symbol>
+      <symbol id="i-sort" viewBox="0 0 24 24">
+        <path d="M5 7h14M8 12h8M10 17h4"/>
+      </symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24">
+        <path d="M4 7.5h3l1.5-2h7l1.5 2h3A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/>
+        <circle cx="12" cy="13" r="3.7"/>
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5"/>
+        <path d="M3.5 12h17"/>
+        <path d="M12 3.5c2.5 2.4 4 5.3 4 8.5s-1.5 6.1-4 8.5c-2.5-2.4-4-5.3-4-8.5s1.5-6.1 4-8.5Z"/>
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M20 12a8 8 0 1 1-2.34-5.66"/>
+        <path d="M20 4v5h-5"/>
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5"/>
+        <path d="M12 8v4.5"/>
+        <circle cx="12" cy="16" r=".7" fill="currentColor" stroke="none"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#" aria-label="Rastro, inicio">
+        <span class="brand-mark">
+          <svg class="icon" aria-hidden="true"><use href="#i-radar"/></svg>
+        </span>
+        <span class="brand-text">Rastro<span>.</span></span>
+      </a>
+      <div class="header-side">
+        <span class="demo-pill"><span class="demo-dot" aria-hidden="true"></span> Modo demostración</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container app-main">
+    <div class="page-heading">
+      <div class="heading-copy">
+        <p class="eyebrow"><span aria-hidden="true"></span> Inteligencia de fuentes abiertas</p>
+        <h1>Una búsqueda. Todas las pistas.</h1>
+      </div>
+      <p class="page-sub">Cruza imagen, nombre y datos de contacto en cinco motores de rastreo. Revisa la síntesis y prioriza los hallazgos por relevancia.</p>
+    </div>
+
+    <div class="workspace">
+
+      <!-- ================= Columna izquierda (40%) ================= -->
+      <section class="card search-panel" aria-labelledby="search-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="search-title">Nueva búsqueda</h2>
+            <p>Completa las pistas que tengas a mano.</p>
+          </div>
+          <span class="step-pill" aria-hidden="true">01</span>
+        </div>
+
+        <form id="search-form" novalidate>
+          <div class="field-group">
+            <span class="field-label" id="photo-label">Foto de referencia</span>
+            <div id="dropzone" class="dropzone">
+              <input id="photo-input" type="file" accept="image/*" hidden>
+              <div id="dropzone-empty" class="dropzone-empty">
+                <button type="button" id="upload-trigger" class="upload-trigger" aria-describedby="photo-help">
+                  <span class="upload-bubble">
+                    <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>
+                  </span>
+                  <span class="upload-title"><strong>Arrastra una foto</strong> o haz clic para elegirla</span>
+                  <span class="hint" id="photo-help">JPG, PNG o WEBP · máx. 10 MB</span>
+                </button>
+              </div>
+              <div id="dropzone-preview" class="dropzone-preview" hidden>
+                <img id="photo-preview" alt="Vista previa de la foto cargada">
+                <span class="preview-shade" aria-hidden="true"></span>
+                <div class="preview-actions">
+                  <button type="button" id="change-photo" class="mini-btn">Cambiar</button>
+                  <button type="button" id="remove-photo" class="mini-btn mini-btn--icon" aria-label="Quitar foto">
+                    <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+                  </button>
+                </div>
+                <span class="preview-tag"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg> Foto cargada</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="name-input">Nombre o alias</label>
+            <div class="input-shell">
+              <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
+              <input id="name-input" name="name" type="text" placeholder="Ej. Valeria Núñez" maxlength="80" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="accordion" id="more-accordion">
+            <button type="button" class="accordion-toggle" id="more-toggle" aria-expanded="false" aria-controls="more-panel">
+              <span class="accordion-label">
+                <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+                <span>Más pistas</span> <em>(Opcional)</em>
+              </span>
+              <svg class="icon accordion-chevron" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div id="more-panel" class="accordion-panel">
+              <div class="accordion-inner">
+                <div class="accordion-content">
+                  <div class="field-grid">
+                    <div class="field-group field-span-2">
+                      <label class="field-label" for="email-input">Correo electrónico</label>
+                      <div class="input-shell">
+                        <svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>
+                        <input id="email-input" name="email" type="email" placeholder="nombre@correo.com" maxlength="120" autocomplete="off">
+                      </div>
+                    </div>
+                    <div class="field-group">
+                      <label class="field-label" for="phone-input">Teléfono</label>
+                      <div class="input-shell">
+                        <svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>
+                        <input id="phone-input" name="phone" type="tel" placeholder="+51 999 999 999" maxlength="30" autocomplete="off">
+                      </div>
+                    </div>
+                    <div class="field-group">
+                      <label class="field-label" for="city-input">Ciudad / País</label>
+                      <div class="input-shell">
+                        <svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>
+                        <input id="city-input" name="city" type="text" placeholder="Lima, Perú" maxlength="80" autocomplete="off">
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p id="form-error" class="form-error" role="alert" hidden></p>
+
+          <button type="submit" id="search-btn" class="btn-primary">
+            <svg class="icon btn-search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span id="search-btn-label">Iniciar Búsqueda</span>
+          </button>
+
+          <p class="privacy-note">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+            Prototipo demostrativo: la foto se procesa solo en tu navegador y no se envía a ningún servidor.
+          </p>
+        </form>
+
+        <section id="progress-panel" class="progress-panel" aria-labelledby="progress-title" hidden>
+          <div class="progress-head">
+            <div>
+              <h3 id="progress-title">Rastreando fuentes</h3>
+              <p id="progress-sub">0 de 5 motores completados</p>
+            </div>
+            <span id="overall-percent" class="overall-percent">0%</span>
+          </div>
+          <div id="overall-track" class="overall-track" role="progressbar" aria-label="Progreso total del rastreo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="overall-bar" class="overall-bar"></span>
+          </div>
+          <ul id="engine-list" class="engine-list"></ul>
+        </section>
+      </section>
+
+      <!-- ================= Columna derecha (60%) ================= -->
+      <div class="results-column">
+        <section class="card synthesis-card" id="synthesis-card" aria-labelledby="synthesis-title">
+          <div class="synthesis-head">
+            <div class="synthesis-heading">
+              <span class="icon-tile" aria-hidden="true">
+                <svg class="icon"><use href="#i-sparkles"/></svg>
+              </span>
+              <div>
+                <h2 id="synthesis-title">Síntesis de Hallazgos</h2>
+                <p id="synthesis-sub">Esperando una búsqueda</p>
+              </div>
+            </div>
+            <span id="synthesis-status" class="status-pill status-pill--idle">
+              <span class="status-dot" aria-hidden="true"></span> En espera
+            </span>
+          </div>
+          <div id="synthesis-body" class="synthesis-body">
+            <div class="synthesis-empty">
+              <div class="radar-art" aria-hidden="true"></div>
+              <div class="synthesis-empty-copy">
+                <h3>Todo listo para rastrear</h3>
+                <p>Sube una foto o escribe un nombre. Cruzaremos las pistas en cinco fuentes y resumiremos lo importante aquí.</p>
+                <div class="source-chips" aria-label="Fuentes de rastreo">
+                  <span>Facial</span><span>Google</span><span>Bing</span><span>Yandex</span><span>SUNAT / Web</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="results-section" aria-labelledby="results-title">
+          <div class="results-head">
+            <div class="results-title-wrap">
+              <h2 id="results-title">Resultados</h2>
+              <span id="results-count" class="count-pill">0</span>
+            </div>
+            <div class="results-tools">
+              <span id="sort-note" class="sort-note" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg> Relevancia
+              </span>
+              <button id="reset-btn" class="ghost-btn" type="button" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+                <span>Nueva búsqueda</span>
+              </button>
+            </div>
+          </div>
+          <div id="results-list" class="results-list">
+            <div class="results-empty">
+              <span class="empty-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-globe"/></svg>
+              </span>
+              <h3>Aún no hay coincidencias</h3>
+              <p>Los hallazgos aparecerán aquí, ordenados por relevancia.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><span class="footer-brand">Rastro</span> · Interfaz demostrativa de búsqueda OSINT.</p>
+      <p class="footer-note">Resultados simulados. No representan personas reales.</p>
+    </div>
+  </footer>
+
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+  <noscript>
+    <p class="noscript-note">Activa JavaScript para usar el panel de búsqueda.</p>
+  </noscript>
+
+  <script src="js/app.js" defer></script>
+</body>
+</html>
