@@ -1,30 +1,44 @@
 # Reporte del Proyecto · Rastro
 
-Panel web de búsqueda OSINT (interfaz demostrativa) con carga de foto, pistas opcionales, progreso en vivo de cinco motores y síntesis de hallazgos.
+Aplicación web OSINT con panel de resultados en tiempo real y **backend FastAPI + asyncio** que ejecuta cinco módulos en paralelo, compara rostros con InsightFace/OpenCV (cuando el entorno lo permite) y transmite por SSE.
+
+Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysilvagean12-dot/osint)
 
 ---
 
 ## 1. Resumen de creación
 
-El proyecto se construyó desde cero como una aplicación web estática, sin dependencias de ejecución, en el directorio `osint/`.
+### Fase 1 · Frontend
 
-**Paso a paso:**
+1. Se creó `index.html` con la pantalla completa: cabecera, formulario de búsqueda, progreso, síntesis y resultados. Los iconos son un sprite SVG propio.
+2. En `css/styles.css` se definieron tokens (`#F8FAFC`, tarjetas blancas, acento `#2563EB`, verde para coincidencias), sombras suaves y el layout 40/60 con `grid-template-columns: minmax(0, 2fr) minmax(0, 3fr)`.
+3. En `js/app.js` se implementaron carga por clic/arrastre, vista previa, acordeón accesible, validación, simulación de cinco motores con progreso, síntesis, tarjetas ordenadas y reinicio.
+4. Se verificó el frontend con `jsdom`: acordeón, validaciones, rastreo al 100 %, ocho tarjetas ordenadas y flujo solo con foto.
 
-1. **Estructura y contenido.** Se creó `index.html` con la pantalla completa: cabecera de marca, título de sección, formulario de búsqueda, panel de progreso, bloque de síntesis y lista de resultados. Los iconos se dibujaron a mano como un sprite SVG inline (sin librerías ni fuentes de iconos externas).
-2. **Sistema de diseño.** En `css/styles.css` se definieron tokens de color (`#F8FAFC` de fondo, tarjetas blancas, acento `#2563EB`, verde para coincidencias), radios, sombras suaves y tipografía del sistema. El layout principal usa `grid-template-columns: minmax(0, 2fr) minmax(0, 3fr)`, equivalente al 40 % / 60 % solicitado.
-3. **Interacción.** En `js/app.js` se implementó la carga y previsualización de imagen (clic, arrastre y quitar), el acordeón accesible de "Más pistas", la validación del formulario y una simulación de rastreo con cinco motores, barras de progreso individuales y progreso total.
-4. **Resultados.** Al terminar el rastreo se genera la síntesis de hallazgos (mejor coincidencia, número de fuentes y pistas usadas) y una lista de tarjetas ordenadas por relevancia, con avatar, plataforma, enlace, anillo de similitud e insignias verdes de las pistas que coincidieron.
-5. **Responsive.** Por debajo de 900 px las dos columnas se apilan: primero el formulario y el progreso, después la síntesis y los resultados. A los 640 px se ajustan tipografía, paddings, avatares y campos. Se respetan las áreas seguras con `env(safe-area-inset-*)` y `viewport-fit=cover`.
-6. **Verificación.** Se validó la sintaxis con `node --check` y se ejecutaron pruebas de interacción con `jsdom` sobre el HTML real: cinco motores inicializados, apertura del acordeón, validación vacía y de correo, rastreo completo al 100 %, ocho tarjetas ordenadas por relevancia, síntesis completada, insignias, flujo solo con foto y reinicio.
+### Fase 2 · Backend
 
-**Decisiones de diseño destacadas:**
+1. Se creó una app **FastAPI** modular con `create_app()`, `lifespan`, CORS, configuración por variables `RASTRO_*` y documentación automática en `/docs`.
+2. Se definieron `SearchContext`, `BaseModule`, `ModuleOutcome` y `MatchResult` para separar entrada, módulos, candidatos y resultados finales.
+3. Se implementaron los cinco módulos async:
+   - búsqueda inversa (Google Lens vía SerpApi / Yandex),
+   - nombre y alias en redes (GitHub API + dorks),
+   - verificación de correo y alias (MX, desechables, Gravatar, GitHub),
+   - validación y búsqueda de teléfono (`phonenumbers` + dorks),
+   - dorks de web abierta y registros públicos.
+4. `SearchOrchestrator` ejecuta los módulos con `asyncio.gather` implícito vía tareas, con timeout por módulo, cola de eventos, heartbeats y cancelación limpia. Emite estados en vivo y, al final, los resultados globalmente ordenados.
+5. `FaceEngine` usa InsightFace (`buffalo_l`) y OpenCV para detectar la cara de mayor área, generar embeddings 512-D normalizados y comparar por similitud coseno. Si faltan dependencias, degrada a detección OpenCV o a modo sin rostro sin romper la búsqueda.
+6. `FaceMatcher` descarga las fotos de perfil de los candidatos con protección anti-SSRF, límite de tamaño y concurrencia controlada; luego puntúa, deduplica y ordena.
+7. Se añadieron 18 pruebas (ranking, alias, parser de DuckDuckGo, proveedores inversos, matching y flujo SSE de la API) y un job de backend en GitHub Actions.
 
-- Estética SaaS minimalista y luminosa: fondo azulado muy claro, tarjetas blancas con bordes de 1 px, sombras amplias y suaves, y acento azul reservado para acciones y datos vivos.
-- La similitud facial se muestra con un anillo cónico (`conic-gradient`) y las pistas coincidentes con insignias verdes, para separar visualmente "qué tan parecido" de "por qué coincide".
-- Los estados están cubiertos: inicial, cargando (esqueletos con shimmer), completado y error.
-- Todo el texto de usuario se escapa antes de insertarse en el DOM.
+### Decisiones de diseño
 
-> **Alcance:** es un prototipo de interfaz. No hay backend, no se ejecuta reconocimiento facial real y los resultados son simulados. La foto permanece en el navegador mediante `URL.createObjectURL` y no se envía a ningún servidor.
+- Estética SaaS minimalista y luminosa, con el azul reservado a acciones y datos vivos, y verde para pistas coincidentes.
+- Los estados inicial, cargando, completado y error están cubiertos visualmente.
+- El backend no persiste imágenes ni resultados: todo vive en memoria durante la petición.
+- Los proveedores externos son opcionales; sin claves se usan fuentes públicas abiertas y validaciones locales/DNS.
+- La comparación facial es opcional y explícita: nunca se inventa un porcentaje si no se pudo comparar.
+
+> **Alcance:** el frontend es una interfaz demostrativa con datos simulados. El backend sí ejecuta búsquedas y validaciones reales sobre fuentes públicas, pero sus hallazgos son indicios, no verificación de identidad. No se accede a cuentas privadas ni se eluden autenticaciones.
 
 ---
 
@@ -32,40 +46,45 @@ El proyecto se construyó desde cero como una aplicación web estática, sin dep
 
 ```
 osint/
-├── index.html                    Pantalla principal y sprite de iconos SVG
-├── css/
-│   └── styles.css                Tokens, layout 40/60, componentes y responsive
-├── js/
-│   └── app.js                    Estado, carga de foto, progreso y render de resultados
-├── .github/
-│   └── workflows/
-│       └── build.yml             Validación, empaquetado y despliegue en la nube
-├── REPORTE_PROYECTO.md           Este documento
-└── ESTADO.md                     Estado actual y siguiente paso
+├── index.html                    Pantalla principal y sprite SVG
+├── css/styles.css                Diseño, componentes y responsive
+├── js/app.js                     Interacción y simulación del frontend
+├── backend/
+│   ├── app/
+│   │   ├── main.py               App FastAPI, lifespan y CORS
+│   │   ├── routes.py             /api/health y /api/search/stream
+│   │   ├── config.py             Settings desde RASTRO_*
+│   │   ├── models.py             Contratos internos y de respuesta
+│   │   ├── search.py             Orquestación asyncio + SSE
+│   │   ├── face.py               InsightFace/OpenCV y similitud facial
+│   │   ├── matching.py           Comparación cara ↔ fotos candidatas
+│   │   ├── ranking.py            Puntuación, deduplicación y orden
+│   │   ├── images.py             Sniffing, límites y anti-SSRF
+│   │   ├── websearch.py          Serper.dev o DuckDuckGo HTML
+│   │   ├── aliases.py            Variantes de alias
+│   │   └── modules/              Cinco módulos OSINT async
+│   ├── tests/                    18 pruebas
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   ├── requirements-ml.txt
+│   └── README.md
+├── .github/workflows/build.yml   Web + pruebas de backend
+├── README.md
+├── REPORTE_PROYECTO.md
+└── ESTADO.md
 ```
-
-**Módulos:**
-
-| Archivo | Responsabilidad |
-| --- | --- |
-| `index.html` | Semántica de la página, formulario, paneles, estados vacíos y sprite de iconos. |
-| `css/styles.css` | Sistema visual completo: variables, cabecera, formulario, dropzone, inputs, acordeón, progreso, síntesis, tarjetas, esqueletos, animaciones y media queries. |
-| `js/app.js` | Única fuente de estado de la UI: archivo seleccionado, motores, pistas, temporizadores, generación de resultados, reinicio y eventos. |
-| `.github/workflows/build.yml` | En cada push a `main`: valida JS, empaqueta `rastro-web.zip`, lo sube como artefacto descargable y publica el sitio en GitHub Pages. |
 
 ---
 
 ## 3. Códigos y librerías utilizadas
 
-- **HTML5** semántico y accesible (`aria-expanded`, `role="progressbar"`, regiones `aria-live`, `inert`).
-- **CSS3** con Grid, Flexbox, custom properties, gradientes cónicos/radiales, animaciones y media queries.
-- **JavaScript moderno (ES2020+)** en un IIFE, sin frameworks.
-- **Node.js 20** solo para validación de sintaxis en el pipeline.
-- **jsdom 31.3** únicamente como herramienta externa de prueba durante el desarrollo; no forma parte del proyecto entregado.
+**Frontend:** HTML5, CSS3 (Grid, Flexbox, custom properties, gradientes cónicos), JavaScript ES2020+ sin frameworks, SVG inline. Pruebas con jsdom.
+
+**Backend:** Python 3.11+, FastAPI, Uvicorn, asyncio, httpx, python-multipart, python-dotenv, dnspython, phonenumbers. Opcional: numpy, OpenCV, InsightFace, ONNX Runtime. Pruebas: pytest.
 
 **Fragmentos clave:**
 
-Relación 40/60 y adaptación a móvil:
+Relación 40/60 y adaptación móvil:
 
 ```css
 .workspace {
@@ -73,13 +92,12 @@ Relación 40/60 y adaptación a móvil:
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 24px;
 }
-
 @media (max-width: 900px) {
   .workspace { grid-template-columns: 1fr; }
 }
 ```
 
-Anillo de similitud facial:
+Anillo de similitud:
 
 ```css
 .score-ring {
@@ -87,51 +105,85 @@ Anillo de similitud facial:
 }
 ```
 
-Progreso en vivo por motor (extracto):
+Ejecución paralela y timeout por módulo:
 
-```js
-const elapsed = Math.min(1, (performance.now() - startedAt) / duration);
-const eased = 1 - Math.pow(1 - elapsed, 2.4);
-engine.progress = Math.round(eased * 100);
-engine.bar.style.width = `${engine.progress}%`;
-updateOverall();
-if (elapsed >= 1) { /* marcar Listo y comprobar el total */ }
+```python
+outcome = await asyncio.wait_for(
+    module.run(context),
+    timeout=self.settings.module_timeout,
+)
 ```
 
-**Pantalla y orientación:** al ser una aplicación web de utilidad, se mantiene en orientación vertical natural, sin pantalla completa inmersiva y sin ocultar barras del sistema. Se respetan las áreas seguras para que el contenido no invada la barra de estado ni la navegación.
+SSE:
 
-**Entrega en la nube:** al tratarse de una web estática y no de una app Android nativa, el pipeline publica el sitio y un ZIP descargable (`rastro-web`) en lugar de APK/AAB. Si en el futuro se necesita distribución Android, el siguiente paso sería envolverla con Capacitor y añadir el job de Gradle correspondiente.
+```python
+def sse_event(event: str, payload: dict) -> str:
+    data = json.dumps(payload, ensure_ascii=False, default=str)
+    return f"event: {event}\ndata: {data}\n\n"
+```
+
+Calibración de similitud facial:
+
+```python
+normalized = max(0.0, min(1.0, (cosine - 0.1) / 0.7))
+percentage = round(normalized * 100, 1)
+```
+
+**Pantalla y orientación:** es una aplicación web de utilidad; se mantiene en orientación vertical natural, sin pantalla completa inmersiva y sin ocultar barras del sistema. Usa `viewport-fit=cover` y `env(safe-area-inset-*)` para respetar las áreas seguras.
+
+**Entrega en la nube:** al ser una aplicación web (no Android nativa), el pipeline publica el sitio en GitHub Pages y un `rastro-web.zip` descargable en lugar de APK/AAB; además ejecuta las pruebas del backend. Si se requiere Android, el siguiente paso sería envolverla con Capacitor y añadir Gradle.
 
 ---
 
 ## 4. Guía de uso y compilación
 
-**Ejecutar en local (no requiere build):**
+**Frontend:**
 
 ```bash
-cd osint
+cd /data/data/com.termux/files/home/osint
 python3 -m http.server 8080
+# http://localhost:8080
 ```
 
-Abrir `http://localhost:8080`.
+**Backend:**
 
-**Uso:**
+```bash
+cd /data/data/com.termux/files/home/osint/backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+# Opcional para comparación facial real:
+pip install -r requirements-ml.txt
+uvicorn app.main:app --reload --port 8000
+```
 
-1. Arrastra una foto o haz clic en la zona de carga.
-2. Escribe un nombre o alias.
-3. Abre "Más pistas" si tienes correo, teléfono o ciudad/país.
-4. Pulsa **Iniciar Búsqueda** y observa el progreso de los cinco motores.
-5. Revisa la **Síntesis de Hallazgos** y las tarjetas ordenadas por relevancia.
-6. Usa **Nueva búsqueda** para limpiar todo y empezar de nuevo.
+- Docs: `http://127.0.0.1:8000/docs`
+- Salud: `GET /api/health`
+- Stream: `POST /api/search/stream` (`multipart/form-data`)
 
-**Compilación / publicación:**
+Ejemplo:
 
-- El repositorio ya está preparado para GitHub Actions.
-- Al hacer push a `main`, el workflow **Build y despliegue web** valida el JavaScript, publica en GitHub Pages y deja el artefacto `rastro-web.zip` descargable desde la pestaña **Actions**.
-- Para activarlo: subir el repositorio a GitHub y configurar **Settings → Pages → Source: GitHub Actions**.
+```bash
+curl -N -X POST http://127.0.0.1:8000/api/search/stream \
+  -F "image=@retrato.jpg" \
+  -F "name=Ana Pérez" \
+  -F "email=ana.perez@example.com" \
+  -F "phone=+51999999999"
+```
 
-**Repositorio de GitHub:** pendiente de configurar el remoto. El proyecto está versionado en Git local y listo para publicarse (ver `ESTADO.md`).
+**Pruebas:**
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+# 18 passed
+```
+
+**Publicación:** el repositorio está versionado con Git y se publica en GitHub. Cada push a `main` ejecuta el workflow **Build y despliegue web**: valida el frontend, genera el ZIP, publica Pages y corre las pruebas del backend. El artefacto descargable queda en la pestaña **Actions**.
+
+**Repositorio:** [github.com/fredysilvagean12-dot/osint](https://github.com/fredysilvagean12-dot/osint)
 
 ---
 
-*Interfaz demostrativa de OSINT. Los resultados son simulados y no representan personas reales.*
+*Interfaz demostrativa y backend de investigación en fuentes públicas. Los hallazgos no representan prueba de identidad.*

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Node / frontend
+node_modules/
+dist/
+rastro-web.zip
+
+# Sistema
+.DS_Store
+Thumbs.db
