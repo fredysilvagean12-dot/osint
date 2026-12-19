@@ -2,44 +2,28 @@
 
 ## Lo completado
 
-- **Frontend Rastro** terminado: layout 40/60 responsive, carga de foto con vista previa y arrastre, nombre/alias, acordeón de pistas, progreso de 5 motores, síntesis de hallazgos y tarjetas ordenadas con insignias verdes.
-- **Backend FastAPI** terminado: endpoint SSE `POST /api/search/stream`, salud en `/api/health`, CORS, límites de imagen, validación por firma de bytes y cancelación limpia.
+- **Frontend Rastro** terminado y publicado: layout 40/60 responsive, carga de foto con vista previa y arrastre, pistas opcionales, progreso de 5 motores, síntesis de hallazgos y tarjetas ordenadas con insignias verdes.
+- **Backend FastAPI** terminado: SSE en `POST /api/search/stream`, salud en `/api/health`, CORS, límites de imagen y cancelación limpia.
 - **Cinco módulos async en paralelo:** búsqueda inversa (Google Lens/Yandex), nombre/alias en redes, correo y alias, teléfono y web abierta/registros públicos.
-- **Pipeline facial:** InsightFace + OpenCV con comparación coseno, fallback a detección OpenCV y modo degradado sin dependencias ML. Descarga de imágenes con anti-SSRF y límites.
-- **Ranking:** similitud facial, confianza combinada, nivel de coincidencia, deduplicación por URL y orden final.
-- **18 pruebas superadas** con pytest (ranking, alias, parser web, imagen inversa, matching y SSE completo).
-- **Workflow de GitHub Actions** para frontend y pruebas de backend.
-- Documentación en `README.md`, `backend/README.md` y `REPORTE_PROYECTO.md`.
+- **Pipeline facial:** InsightFace + OpenCV con similitud coseno, fallback OpenCV y modo degradado sin dependencias ML; descarga de imágenes con anti-SSRF.
+- **Ranking:** similitud facial, confianza combinada, nivel de coincidencia, deduplicación y orden final.
+- **18 pruebas superadas** con pytest y CI en verde.
+- **README.md principal actualizado** con el reporte completo del proyecto (frontend + backend).
+- **`backend/.env` local creado** con `RASTRO_ENABLE_YANDEX_UPLOAD=true` (excluido de Git).
+- **`backend/.venv` creado** e instaladas las dependencias básicas de `backend/requirements.txt`.
 
 ## Archivos modificados
 
-- `index.html`, `css/styles.css`, `js/app.js` — frontend existente.
-- `backend/app/main.py` — creado.
-- `backend/app/routes.py` — creado.
-- `backend/app/config.py` — creado.
-- `backend/app/models.py` — creado.
-- `backend/app/search.py` — creado.
-- `backend/app/face.py` — creado.
-- `backend/app/matching.py` — creado.
-- `backend/app/ranking.py` — creado.
-- `backend/app/images.py` — creado.
-- `backend/app/websearch.py` — creado.
-- `backend/app/aliases.py` — creado.
-- `backend/app/modules/base.py` — creado.
-- `backend/app/modules/reverse_image.py` — creado.
-- `backend/app/modules/social.py` — creado.
-- `backend/app/modules/email_lookup.py` — creado.
-- `backend/app/modules/phone_lookup.py` — creado.
-- `backend/app/modules/web_lookup.py` — creado.
-- `backend/tests/` — 6 archivos de prueba.
-- `backend/requirements.txt`, `requirements-dev.txt`, `requirements-ml.txt`, `pytest.ini`, `.env.example` — creados.
-- `backend/README.md` — creado.
-- `README.md` — creado.
-- `REPORTE_PROYECTO.md` — actualizado con el backend.
-- `.github/workflows/build.yml` — añadido job de pruebas de backend.
+- `README.md` — reescrito con el reporte completo del proyecto.
+- `ESTADO.md` — actualizado.
+- `backend/.env` — creado en local (ignorado por Git).
+- `backend/.venv/` — creado en local (ignorado por Git).
 
 ## Siguiente paso exacto
 
-1. Copiar `backend/.env.example` a `backend/.env` y configurar claves si se van a usar proveedores externos (`RASTRO_SERPAPI_KEY`, `RASTRO_SERPER_API_KEY`, `RASTRO_GITHUB_TOKEN`, etc.).
-2. En un entorno Linux x86_64, instalar `backend/requirements-ml.txt` para habilitar el matching facial real con InsightFace; el modelo `buffalo_l` se descarga en la primera ejecución.
-3. Opcional: conectar el frontend al backend reemplazando la simulación de `js/app.js` por un cliente SSE contra `POST /api/search/stream`.
+1. Encender el backend con:
+   ```bash
+   cd /data/data/com.termux/files/home/osint/backend && source .venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+2. Abrir `http://127.0.0.1:8000/docs` en el navegador del teléfono, desplegar `POST /api/search/stream`, pulsar **Try it out**, elegir una foto de la galería y ejecutar.
+3. Opcional: instalar `requirements-ml.txt` en un entorno Linux compatible para habilitar la comparación facial real con InsightFace.
