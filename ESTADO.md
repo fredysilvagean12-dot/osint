@@ -2,6 +2,11 @@
 
 ## Lo completado
 
+- **Claves guardadas en `backend/.env`** (no se versiona): `RASTRO_IMGBB_API_KEY` y `RASTRO_SERPAPI_KEY`.
+- **Servidores reiniciados:** backend en `http://127.0.0.1:8000` y frontend en `http://127.0.0.1:8080`. `/api/health` responde con `providers.imgbb=true` y `providers.serpapi_google_lens=true`.
+- **SerpApi verificada:** la clave es válida (plan gratuito, 250 búsquedas restantes al momento de la comprobación).
+- **ImgBB bloqueada:** `api.imgbb.com` devuelve `code 103 · You have been forbidden to use this website` con cualquier formato (base64, multipart, clave en query o cuerpo) y cualquier User-Agent desde esta red. La subida no se completa, así que Google Lens no recibe URL pública por ahora.
+
 - **Búsqueda inversa real de la foto:** el backend sube la imagen a **ImgBB** (`app/uploader.py`) para obtener una URL pública y consulta **Google Lens vía SerpApi** (`app/modules/reverse_image.py`). Los resultados llegan estructurados con enlace, título, miniatura y nivel de coincidencia.
 - **CORS habilitado** para `http://127.0.0.1:8080`, `http://127.0.0.1:8000` y `https://fredysilvagean12-dot.github.io` (además de los orígenes de desarrollo previos).
 - **API Keys desde `.env`:** `backend/.env.example` documenta `RASTRO_IMGBB_API_KEY` y `RASTRO_SERPAPI_KEY`; `backend/.env` local ya tiene los campos para pegar las claves.
@@ -26,17 +31,6 @@
 
 ## Siguiente paso exacto
 
-1. Registrar las claves gratuitas:
-   - ImgBB: crear cuenta en https://imgbb.com, entrar en https://api.imgbb.com/ y copiar la API key.
-   - SerpApi: crear cuenta en https://serpapi.com y copiar la clave de https://serpapi.com/manage-api-key (plan gratuito: 100 búsquedas/mes).
-2. Pegarlas en `backend/.env`:
-   ```env
-   RASTRO_IMGBB_API_KEY=tu_clave_de_imgbb
-   RASTRO_SERPAPI_KEY=tu_clave_de_serpapi
-   ```
-3. Reiniciar el backend:
-   ```bash
-   cd /data/data/com.termux/files/home/osint/backend
-   .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
-   ```
-4. Abrir `http://127.0.0.1:8080` en el navegador del teléfono, subir una foto y lanzar la búsqueda: la píldora debe decir **Conectado** y aparecerán coincidencias reales de Google Lens.
+1. Resolver el bloqueo de ImgBB: entrar en https://api.imgbb.com/ y regenerar/comprobar la clave; si el bloqueo es por red/IP, probar otra conexión o decidir un host alternativo (por ejemplo catbox.moe o 0x0.st) para implementarlo como fallback en `backend/app/uploader.py`.
+2. Mientras tanto, Google Lens ya funciona si se envía `public_image_url` con una URL pública de la foto (campo disponible en la API, aún no en el formulario del frontend).
+3. Tras resolverlo, abrir `http://127.0.0.1:8080`, subir una foto y lanzar la búsqueda: la píldora debe decir **Conectado** y aparecerán coincidencias reales.
