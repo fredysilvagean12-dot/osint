@@ -28,6 +28,8 @@ class WebDorkModule(BaseModule):
             searches.append((f'"{query.email}"', {"correo"}))
         if query.phone:
             searches.append((f'"{query.phone}"', {"telefono"}))
+        if query.name and query.city:
+            searches.append((f'"{query.name}" "{query.city}"', {"nombre", "ciudad"}))
         searches = searches[:4]
 
         if not searches and not query.name:

@@ -7,6 +7,7 @@ from typing import Any, Protocol
 from urllib.parse import urljoin, urlparse
 
 from ..models import Candidate, ModuleOutcome
+from ..uploader import upload_image_to_imgbb
 from .base import BaseModule, SearchContext, dedupe_candidates
 
 logger = logging.getLogger(__name__)
@@ -59,8 +60,10 @@ def find_yandex_result_url(payload: Any) -> str | None:
 class GoogleLensProvider:
     """Adaptador para Google Lens vía SerpApi.
 
-    Requiere `RASTRO_SERPAPI_KEY` y una URL pública de la imagen
-    (`public_image_url`), ya que el endpoint de Lens recibe una URL, no bytes.
+    Requiere `RASTRO_SERPAPI_KEY` y una URL pública de la imagen: se usa la
+    enviada en la petición (`public_image_url`) o la que el módulo obtiene
+    subiendo la imagen temporalmente a ImgBB (`RASTRO_IMGBB_API_KEY`), porque
+    el endpoint de Lens recibe una URL, no bytes.
     """
 
     name = "google_lens"
@@ -182,6 +185,22 @@ class ReverseImageModule(BaseModule):
         self.providers = providers or [GoogleLensProvider(), YandexImagesProvider()]
 
     async def run(self, context: SearchContext) -> ModuleOutcome:
+        image_host: str | None = None
+        if (
+            not context.query.public_image_url
+            and context.image
+            and context.settings.imgbb_api_key
+            and not context.settings.offline
+        ):
+            public_url = await upload_image_to_imgbb(
+                context.http,
+                context.settings,
+                context.image,
+            )
+            if public_url:
+                context.query.public_image_url = public_url
+                image_host = "imgbb"
+
         outcomes = await asyncio.gather(
             *(provider.search(context) for provider in self.providers),
             return_exceptions=True,
@@ -202,6 +221,7 @@ class ReverseImageModule(BaseModule):
             meta={
                 "providers": [provider.name for provider in self.providers],
                 "active": active,
+                "image_host": image_host,
                 "has_public_image_url": bool(context.query.public_image_url),
             },
         )

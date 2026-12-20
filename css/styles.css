@@ -183,6 +183,22 @@ h1, h2, h3, p { overflow-wrap: break-word; }
   box-shadow: 0 0 0 3px rgba(16, 185, 129, .14);
 }
 
+.demo-pill--connecting .demo-dot {
+  background: #94A3B8;
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, .16);
+}
+
+.demo-pill--demo .demo-dot {
+  background: #F59E0B;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, .16);
+}
+
+.demo-pill--online {
+  border-color: #A7F3D0;
+  background: #ECFDF5;
+  color: #047857;
+}
+
 /* =========================
    Layout principal
    ========================= */
@@ -765,6 +781,10 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .engine.is-running .engine-bar { background: linear-gradient(90deg, #93C5FD, #2563EB); }
 .engine.is-done .engine-bar { background: #10B981; }
 
+.engine.is-error { opacity: 1; }
+.engine.is-error .engine-status { color: #B91C1C; font-weight: 600; }
+.engine.is-error .engine-bar { background: #EF4444; }
+
 /* =========================
    Columna de resultados
    ========================= */
@@ -1195,6 +1215,13 @@ h1, h2, h3, p { overflow-wrap: break-word; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25);
 }
 
+.result-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
 .avatar-platform {
   position: absolute;
   right: -4px;
@@ -1294,6 +1321,23 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 }
 
 .badge .icon { width: 9px; height: 9px; stroke-width: 2.4; }
+
+.badge--level {
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+
+.result-snippet {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: #475569;
+  font-size: 11.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 
 .result-score {
   display: flex;

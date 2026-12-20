@@ -1,6 +1,6 @@
 # Rastro OSINT API
 
-Backend en **FastAPI + asyncio** que recibe una foto y pistas opcionales (nombre, correo, teléfono), ejecuta cinco módulos de rastreo en paralelo y transmite los resultados por **Server-Sent Events (SSE)**, ordenados por similitud facial y nivel de coincidencia.
+Backend en **FastAPI + asyncio** que recibe una foto y pistas opcionales (nombre, correo, teléfono, ciudad), ejecuta cinco módulos de rastreo en paralelo y transmite los resultados por **Server-Sent Events (SSE)**, ordenados por similitud facial y nivel de coincidencia.
 
 > Uso responsable: solo fuentes públicas, sin eludir autenticaciones ni muros de pago. Los resultados son indicios, no prueba de identidad.
 
@@ -45,7 +45,8 @@ La primera ejecución con InsightFace descarga el modelo (`buffalo_l` por defect
 | `name` | texto | No | Nombre o alias (máx. 120). |
 | `email` | texto | No | Correo (máx. 254). |
 | `phone` | texto | No | Teléfono, idealmente E.164 (máx. 32). |
-| `public_image_url` | texto | No | URL pública de la imagen, requerida por Google Lens vía SerpApi. |
+| `city` | texto | No | Ciudad o país (máx. 80); se usa en los dorks web. |
+| `public_image_url` | texto | No | URL pública de la imagen para Google Lens. Si falta y hay `RASTRO_IMGBB_API_KEY`, el backend sube la foto a ImgBB y obtiene una URL temporal. |
 
 Respuesta: `text/event-stream` (no se almacena la imagen ni los resultados).
 
@@ -102,6 +103,7 @@ backend/
 │   ├── matching.py          Compara la cara con fotos de candidatos
 │   ├── ranking.py           Puntuación, deduplicación y orden
 │   ├── images.py            Límites, sniffing y descarga anti-SSRF
+│   ├── uploader.py          Subida temporal de la foto a ImgBB
 │   ├── websearch.py         Serper.dev o DuckDuckGo HTML
 │   ├── aliases.py           Variantes de alias desde nombre/correo
 │   └── modules/
@@ -124,7 +126,7 @@ Los módulos implementan `BaseModule.run(SearchContext) -> ModuleOutcome` y reci
 
 | Módulo | Qué hace | Proveedores |
 | --- | --- | --- |
-| `reverse_image` | Búsqueda inversa de la foto y recolección de imágenes candidatas | Google Lens vía SerpApi; Yandex Images (API configurable o carga directa opcional) |
+| `reverse_image` | Búsqueda inversa de la foto y recolección de imágenes candidatas | ImgBB (URL temporal) + Google Lens vía SerpApi; Yandex Images (API configurable o carga directa opcional) |
 | `social` | Busca nombre/alias en redes públicas | GitHub API; dorks en LinkedIn, Instagram y X |
 | `email` | Valida sintaxis, extrae alias, comprueba MX/desechable y perfiles públicos | DNS; Gravatar; GitHub (con token) |
 | `phone` | Valida, normaliza y busca el número en fuentes públicas | phonenumbers; DuckDuckGo/Serper |
@@ -134,7 +136,8 @@ Los módulos implementan `BaseModule.run(SearchContext) -> ModuleOutcome` y reci
 
 | Variable | Uso |
 | --- | --- |
-| `RASTRO_SERPAPI_KEY` | Google Lens vía SerpApi (necesita `public_image_url`). |
+| `RASTRO_IMGBB_API_KEY` | Sube la foto a ImgBB para obtener una URL pública temporal (necesaria para Google Lens si no envías `public_image_url`). |
+| `RASTRO_SERPAPI_KEY` | Google Lens vía SerpApi (motor `google_lens`). |
 | `RASTRO_SERPER_API_KEY` | Búsqueda web en Google vía Serper.dev; si falta, se usa DuckDuckGo HTML. |
 | `RASTRO_GITHUB_TOKEN` | Eleva límites de la API de GitHub y habilita búsqueda por correo. |
 | `RASTRO_YANDEX_IMAGES_API_URL` / `RASTRO_YANDEX_API_KEY` | API de imágenes de Yandex (endpoint propio o de terceros). |

@@ -14,6 +14,7 @@ Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysil
 2. En `css/styles.css` se definieron tokens (`#F8FAFC`, tarjetas blancas, acento `#2563EB`, verde para coincidencias), sombras suaves y el layout 40/60 con `grid-template-columns: minmax(0, 2fr) minmax(0, 3fr)`.
 3. En `js/app.js` se implementaron carga por clic/arrastre, vista previa, acordeón accesible, validación, simulación de cinco motores con progreso, síntesis, tarjetas ordenadas y reinicio.
 4. Se verificó el frontend con `jsdom`: acordeón, validaciones, rastreo al 100 %, ocho tarjetas ordenadas y flujo solo con foto.
+5. Se conectó el frontend con el backend: comprobación de `GET /api/health` al cargar (píldora **Conectado** / **Modo demostración**) y consumo real de `POST /api/search/stream` por SSE con `fetch` + `ReadableStream`, pintando resultados del servidor con enlace, título, miniatura y nivel de coincidencia.
 
 ### Fase 2 · Backend
 
@@ -28,7 +29,8 @@ Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysil
 4. `SearchOrchestrator` ejecuta los módulos con `asyncio.gather` implícito vía tareas, con timeout por módulo, cola de eventos, heartbeats y cancelación limpia. Emite estados en vivo y, al final, los resultados globalmente ordenados.
 5. `FaceEngine` usa InsightFace (`buffalo_l`) y OpenCV para detectar la cara de mayor área, generar embeddings 512-D normalizados y comparar por similitud coseno. Si faltan dependencias, degrada a detección OpenCV o a modo sin rostro sin romper la búsqueda.
 6. `FaceMatcher` descarga las fotos de perfil de los candidatos con protección anti-SSRF, límite de tamaño y concurrencia controlada; luego puntúa, deduplica y ordena.
-7. Se añadieron 18 pruebas (ranking, alias, parser de DuckDuckGo, proveedores inversos, matching y flujo SSE de la API) y un job de backend en GitHub Actions.
+7. Se añadió la búsqueda inversa real: la foto se sube a **ImgBB** para obtener una URL pública y se consulta **Google Lens vía SerpApi**; los resultados se estructuran con enlace, título, miniatura y nivel de coincidencia. También se amplió CORS para el frontend local y GitHub Pages.
+8. Se añadieron 20 pruebas (ranking, alias, parser de DuckDuckGo, proveedores inversos, subida a ImgBB, matching y flujo SSE de la API) y un job de backend en GitHub Actions.
 
 ### Decisiones de diseño
 
@@ -38,7 +40,7 @@ Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysil
 - Los proveedores externos son opcionales; sin claves se usan fuentes públicas abiertas y validaciones locales/DNS.
 - La comparación facial es opcional y explícita: nunca se inventa un porcentaje si no se pudo comparar.
 
-> **Alcance:** el frontend es una interfaz demostrativa con datos simulados. El backend sí ejecuta búsquedas y validaciones reales sobre fuentes públicas, pero sus hallazgos son indicios, no verificación de identidad. No se accede a cuentas privadas ni se eluden autenticaciones.
+> **Alcance:** el frontend se conecta al backend local y muestra resultados reales cuando el servidor responde; si está apagado, usa datos simulados de demostración. El backend ejecuta búsquedas y validaciones sobre fuentes públicas, pero sus hallazgos son indicios, no verificación de identidad. No se accede a cuentas privadas ni se eluden autenticaciones.
 
 ---
 
@@ -60,10 +62,11 @@ osint/
 │   │   ├── matching.py           Comparación cara ↔ fotos candidatas
 │   │   ├── ranking.py            Puntuación, deduplicación y orden
 │   │   ├── images.py             Sniffing, límites y anti-SSRF
+│   │   ├── uploader.py           Subida temporal de la foto a ImgBB
 │   │   ├── websearch.py          Serper.dev o DuckDuckGo HTML
 │   │   ├── aliases.py            Variantes de alias
 │   │   └── modules/              Cinco módulos OSINT async
-│   ├── tests/                    18 pruebas
+│   ├── tests/                    20 pruebas
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── requirements-ml.txt
@@ -161,6 +164,15 @@ uvicorn app.main:app --reload --port 8000
 - Salud: `GET /api/health`
 - Stream: `POST /api/search/stream` (`multipart/form-data`)
 
+Para la búsqueda inversa real, copia `backend/.env.example` a `backend/.env` y pega las claves gratuitas:
+
+```env
+RASTRO_IMGBB_API_KEY=...   # https://api.imgbb.com/
+RASTRO_SERPAPI_KEY=...     # https://serpapi.com/manage-api-key
+```
+
+El frontend se abre en `http://127.0.0.1:8080` con el backend encendido; la píldora superior indica **Conectado**.
+
 Ejemplo:
 
 ```bash
@@ -177,7 +189,7 @@ curl -N -X POST http://127.0.0.1:8000/api/search/stream \
 cd backend
 pip install -r requirements-dev.txt
 pytest
-# 18 passed
+# 20 passed
 ```
 
 **Publicación:** el repositorio está versionado con Git y se publica en GitHub. Cada push a `main` ejecuta el workflow **Build y despliegue web**: valida el frontend, genera el ZIP, publica Pages y corre las pruebas del backend. El artefacto descargable queda en la pestaña **Actions**.
@@ -186,4 +198,4 @@ pytest
 
 ---
 
-*Interfaz demostrativa y backend de investigación en fuentes públicas. Los hallazgos no representan prueba de identidad.*
+*Interfaz conectada al backend local (con modo demostración de reserva) para investigación en fuentes públicas. Los hallazgos no representan prueba de identidad.*

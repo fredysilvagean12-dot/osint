@@ -20,6 +20,7 @@ class SearchQuery(BaseModel):
     name: str | None = None
     email: str | None = None
     phone: str | None = None
+    city: str | None = None
     public_image_url: str | None = Field(
         default=None,
         description="URL pública de la imagen, necesaria para proveedores como Google Lens vía SerpApi.",
@@ -27,7 +28,7 @@ class SearchQuery(BaseModel):
 
     @property
     def has_clues(self) -> bool:
-        return bool(self.name or self.email or self.phone)
+        return bool(self.name or self.email or self.phone or self.city)
 
 
 @dataclass(slots=True)

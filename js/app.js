@@ -2,6 +2,16 @@
   'use strict';
 
   /* =========================================================
+     Configuración
+     ========================================================= */
+
+  // Backend local de Termux. Se puede sobreescribir con
+  // <meta name="rastro-api" content="http://..."> en index.html.
+  const API_BASE = (
+    document.querySelector('meta[name="rastro-api"]')?.content || 'http://127.0.0.1:8000'
+  ).replace(/\/+$/, '');
+
+  /* =========================================================
      Referencias del DOM
      ========================================================= */
 
@@ -42,6 +52,8 @@
     resultsList: $('#results-list'),
     sortNote: $('#sort-note'),
     resetBtn: $('#reset-btn'),
+    modePill: $('#mode-pill'),
+    modePillLabel: $('#mode-pill-label'),
     srStatus: $('#sr-status'),
   };
 
@@ -81,6 +93,47 @@
 
   const BADGE_ORDER = ['photo', 'name', 'email', 'phone', 'city', 'web'];
 
+  // Estilo visual de los módulos que llegan por SSE desde el backend.
+  const MODULE_STYLES = {
+    reverse_image: { glyph: 'L', tone: 'red' },
+    social: { glyph: 'R', tone: 'blue' },
+    email: { glyph: '@', tone: 'cyan' },
+    phone: { glyph: 'T', tone: 'amber' },
+    web: { glyph: 'W', tone: 'green' },
+    face: { glyph: 'F', tone: 'blue' },
+    server: { glyph: 'S', tone: 'blue' },
+  };
+
+  // Pistas que emite el backend en español -> etiqueta visible.
+  const CLUE_LABELS = {
+    imagen: 'Foto',
+    rostro: 'Rostro',
+    nombre: 'Nombre',
+    correo: 'Correo',
+    telefono: 'Teléfono',
+    ciudad: 'Ciudad',
+    web: 'Web',
+    registro: 'Registro',
+    alias: 'Alias',
+  };
+
+  // Pistas del backend -> claves internas usadas por la síntesis.
+  const CLUE_TO_BADGE = {
+    imagen: 'photo',
+    rostro: 'photo',
+    nombre: 'name',
+    correo: 'email',
+    telefono: 'phone',
+    ciudad: 'city',
+  };
+
+  const MATCH_LEVEL_LABELS = {
+    muy_alta: 'Muy alta',
+    alta: 'Alta',
+    media: 'Media',
+    baja: 'Baja',
+  };
+
   const BADGE_LABELS = {
     photo: 'Foto',
     name: 'Nombre',
@@ -105,11 +158,16 @@
 
   const state = {
     running: false,
+    starting: false,
+    mode: 'unknown',
+    lastHealthCheck: 0,
     photoURL: null,
     clues: null,
     engines: new Map(),
     timeouts: [],
     intervals: [],
+    abortController: null,
+    realResults: [],
   };
 
   const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -160,6 +218,47 @@
 
   function announce(message) {
     els.srStatus.textContent = message;
+  }
+
+  /* =========================================================
+     Conexión con el backend local
+     ========================================================= */
+
+  function timeoutSignal(ms) {
+    if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+      return AbortSignal.timeout(ms);
+    }
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  }
+
+  function setMode(online) {
+    state.mode = online ? 'online' : 'demo';
+    els.modePill.classList.toggle('demo-pill--online', online);
+    els.modePill.classList.toggle('demo-pill--demo', !online);
+    els.modePill.classList.remove('demo-pill--connecting');
+    els.modePillLabel.textContent = online ? 'Conectado' : 'Modo demostración';
+    els.modePill.title = online
+      ? `Backend conectado en ${API_BASE}`
+      : `Sin respuesta de ${API_BASE}: se usan resultados simulados`;
+  }
+
+  async function checkHealth(force = false) {
+    if (!force && Date.now() - state.lastHealthCheck < 8000) {
+      return state.mode === 'online';
+    }
+    state.lastHealthCheck = Date.now();
+    try {
+      const response = await fetch(`${API_BASE}/api/health`, {
+        cache: 'no-store',
+        signal: timeoutSignal(3500),
+      });
+      setMode(response.ok);
+    } catch {
+      setMode(false);
+    }
+    return state.mode === 'online';
   }
 
   /* =========================================================
@@ -231,42 +330,62 @@
      Motores y progreso
      ========================================================= */
 
+  function addEngineEntry(id, config = {}) {
+    const style = MODULE_STYLES[id] || {};
+    const name = config.name || id;
+    const glyph = config.glyph || style.glyph || name.slice(0, 1).toUpperCase();
+    const tone = config.tone || style.tone || 'blue';
+
+    const item = document.createElement('li');
+    item.className = 'engine';
+    item.dataset.engine = id;
+    item.innerHTML = `
+      <span class="engine-icon engine-icon--${tone}" aria-hidden="true">${escapeHTML(glyph)}</span>
+      <div class="engine-info">
+        <div class="engine-line">
+          <span class="engine-name">${escapeHTML(name)}</span>
+          <span class="engine-status">En espera</span>
+        </div>
+        <div class="engine-track" role="progressbar" aria-label="${escapeHTML(name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="engine-bar"></span>
+        </div>
+      </div>`;
+
+    els.engineList.appendChild(item);
+
+    const engine = {
+      id,
+      name,
+      glyph,
+      tone,
+      duration: config.duration || 0,
+      el: item,
+      bar: $('.engine-bar', item),
+      status: $('.engine-status', item),
+      track: $('.engine-track', item),
+      progress: 0,
+      done: false,
+      timer: null,
+    };
+    state.engines.set(id, engine);
+    return engine;
+  }
+
   function buildEngines() {
     els.engineList.innerHTML = '';
-
-    ENGINES.forEach((engine) => {
-      const item = document.createElement('li');
-      item.className = 'engine';
-      item.dataset.engine = engine.id;
-      item.innerHTML = `
-        <span class="engine-icon engine-icon--${engine.tone}" aria-hidden="true">${engine.glyph}</span>
-        <div class="engine-info">
-          <div class="engine-line">
-            <span class="engine-name">${engine.name}</span>
-            <span class="engine-status">En espera</span>
-          </div>
-          <div class="engine-track" role="progressbar" aria-label="${engine.name}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <span class="engine-bar"></span>
-          </div>
-        </div>`;
-
-      els.engineList.appendChild(item);
-
-      state.engines.set(engine.id, {
-        ...engine,
-        el: item,
-        bar: $('.engine-bar', item),
-        status: $('.engine-status', item),
-        track: $('.engine-track', item),
-        progress: 0,
-        done: false,
-      });
-    });
+    state.engines.clear();
+    ENGINES.forEach((engine) => addEngineEntry(engine.id, engine));
   }
 
   function clearTimers() {
     state.timeouts.forEach((id) => clearTimeout(id));
     state.intervals.forEach((id) => clearInterval(id));
+    state.engines.forEach((engine) => {
+      if (engine.timer) {
+        clearInterval(engine.timer);
+        engine.timer = null;
+      }
+    });
     state.timeouts = [];
     state.intervals = [];
   }
@@ -282,15 +401,19 @@
     els.overallBar.style.width = `${percentage}%`;
     els.overallTrack.setAttribute('aria-valuenow', String(percentage));
     els.progressSub.textContent = completed === engines.length
-      ? '5 de 5 motores · rastreo completo'
-      : `${completed} de 5 motores completados`;
+      ? `${engines.length} de ${engines.length} motores · rastreo completo`
+      : `${completed} de ${engines.length} motores completados`;
   }
 
   function resetEnginesUI() {
     state.engines.forEach((engine) => {
+      if (engine.timer) {
+        clearInterval(engine.timer);
+        engine.timer = null;
+      }
       engine.progress = 0;
       engine.done = false;
-      engine.el.classList.remove('is-running', 'is-done');
+      engine.el.classList.remove('is-running', 'is-done', 'is-error');
       engine.bar.style.width = '0%';
       engine.track.setAttribute('aria-valuenow', '0');
       engine.status.textContent = 'En espera';
@@ -300,7 +423,7 @@
     els.overallPercent.textContent = '0%';
     els.overallBar.style.width = '0%';
     els.overallTrack.setAttribute('aria-valuenow', '0');
-    els.progressSub.textContent = '0 de 5 motores completados';
+    els.progressSub.textContent = `0 de ${state.engines.size || 5} motores completados`;
   }
 
   function runEngine(engineId) {
@@ -373,6 +496,218 @@
   }
 
   /* =========================================================
+     Modo real: motores en vivo por SSE
+     ========================================================= */
+
+  function setupLiveEngines(modules) {
+    clearTimers();
+    state.engines.clear();
+    els.engineList.innerHTML = '';
+    modules.forEach((module) => addEngineEntry(module.id, { name: module.label }));
+    addEngineEntry('face', { name: 'Comparación facial' });
+    updateOverall();
+  }
+
+  function startEngineProgress(engine) {
+    if (engine.timer) clearInterval(engine.timer);
+    engine.el.classList.add('is-running');
+    engine.el.classList.remove('is-done', 'is-error');
+    engine.status.textContent = 'Rastreando…';
+    engine.timer = setInterval(() => {
+      engine.progress = Math.min(92, engine.progress + 1.5 + Math.random() * 3);
+      engine.bar.style.width = `${engine.progress}%`;
+      engine.track.setAttribute('aria-valuenow', String(Math.round(engine.progress)));
+      updateOverall();
+    }, 180);
+  }
+
+  function finishEngine(engine, status, label) {
+    if (engine.timer) {
+      clearInterval(engine.timer);
+      engine.timer = null;
+    }
+    engine.progress = 100;
+    engine.done = status === 'done';
+    engine.el.classList.remove('is-running');
+    engine.el.classList.toggle('is-done', status === 'done');
+    engine.el.classList.toggle('is-error', status === 'error');
+    engine.bar.style.width = '100%';
+    engine.track.setAttribute('aria-valuenow', '100');
+    engine.status.textContent = label;
+    updateOverall();
+  }
+
+  function handleServerEvent({ type, data }) {
+    if (type === 'session') {
+      setupLiveEngines(data.modules || []);
+      els.progressTitle.textContent = 'Rastreando fuentes reales';
+      return;
+    }
+
+    if (type === 'module') {
+      const engine = state.engines.get(data.id);
+      if (!engine) return;
+      if (data.status === 'running') {
+        startEngineProgress(engine);
+      } else if (data.status === 'done') {
+        finishEngine(engine, 'done', data.count ? `${data.count} hallazgos` : 'Listo');
+      } else if (data.status === 'error') {
+        finishEngine(engine, 'error', data.error === 'timeout' ? 'Tiempo agotado' : 'Error');
+      }
+      return;
+    }
+
+    if (type === 'face') {
+      const engine = state.engines.get('face');
+      if (!engine) return;
+      let label;
+      if (data.comparable) label = `Motor ${data.engine}`;
+      else if (data.engine === 'unavailable') label = 'Sin ML en Termux';
+      else if (data.detected) label = `${data.engine} · rostro`;
+      else label = `${data.engine} · sin rostro`;
+      finishEngine(engine, 'done', label);
+      return;
+    }
+
+    if (type === 'result') {
+      state.realResults.push(data);
+      return;
+    }
+
+    if (type === 'complete') {
+      finishRealSearch(data);
+    }
+  }
+
+  function parseSSE(raw) {
+    let type = 'message';
+    const dataLines = [];
+
+    raw.split('\n').forEach((line) => {
+      if (line.startsWith(':')) return;
+      if (line.startsWith('event:')) type = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+    });
+
+    if (!dataLines.length) return null;
+    try {
+      return { type, data: JSON.parse(dataLines.join('\n')) };
+    } catch {
+      return null;
+    }
+  }
+
+  async function consumeSSE(body) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      let boundary;
+      while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+        const raw = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const event = parseSSE(raw);
+        if (event) handleServerEvent(event);
+      }
+    }
+  }
+
+  function finishRealSearch(summary) {
+    if (!state.running) return;
+    state.running = false;
+    state.abortController = null;
+    els.searchBtn.disabled = false;
+    els.searchBtn.setAttribute('aria-busy', 'false');
+    els.searchBtn.classList.remove('is-loading');
+    els.searchBtnLabel.textContent = 'Actualizar búsqueda';
+    els.progressTitle.textContent = 'Rastreo completado';
+    els.progressSub.textContent = `Resultados del servidor en ${Math.round((summary?.elapsed_ms || 0) / 100) / 10}s`;
+
+    const results = state.realResults.map(normalizeServerResult);
+    const finishTimer = setTimeout(() => {
+      renderSynthesis(results, state.clues, { real: true });
+      renderResults(results);
+      els.resetBtn.hidden = false;
+      els.sortNote.hidden = false;
+      announce(`Rastreo completado. ${results.length} coincidencias reales.`);
+
+      if (isMobile()) {
+        els.synthesisCard.scrollIntoView({
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }
+    }, 250);
+    state.timeouts.push(finishTimer);
+  }
+
+  function failRealSearch(message) {
+    state.running = false;
+    state.abortController = null;
+    clearTimers();
+    els.searchBtn.disabled = false;
+    els.searchBtn.setAttribute('aria-busy', 'false');
+    els.searchBtn.classList.remove('is-loading');
+    els.searchBtnLabel.textContent = 'Iniciar Búsqueda';
+    showError(message);
+    els.synthesisStatus.className = 'status-pill status-pill--idle';
+    els.synthesisStatus.innerHTML = '<span class="status-dot" aria-hidden="true"></span> Error';
+    els.synthesisSub.textContent = 'No se pudo completar la búsqueda real';
+    setResultsIdle();
+    announce('La búsqueda real falló.');
+  }
+
+  function platformFromResult(result) {
+    const name = result.platform || 'Fuente pública';
+    let domain = name;
+    try {
+      domain = new URL(result.url).hostname.replace(/^www\./, '');
+    } catch {
+      // URL relativa o inválida: se conserva el nombre.
+    }
+    const [color] = paletteFor(name);
+    return {
+      id: cleanText(name).replace(/\s+/g, '-') || 'fuente',
+      name,
+      type: result.metadata?.provider ? `Vía ${result.metadata.provider}` : 'Fuente pública',
+      glyph: initials(name),
+      color,
+      domain,
+      url: result.url,
+    };
+  }
+
+  function normalizeServerResult(result) {
+    const platform = platformFromResult(result);
+    const similarity = Number(result.similarity) || 0;
+    const confidence = Number(result.confidence) || 0;
+    const rawClues = Array.isArray(result.matched_clues) ? result.matched_clues : [];
+    const matched = [...new Set(rawClues.map((clue) => CLUE_TO_BADGE[clue] || clue))];
+    const [av1, av2] = paletteFor(result.title || platform.name);
+
+    return {
+      platform,
+      matched,
+      score: Math.round(Math.max(similarity, confidence)),
+      similarity,
+      confidence,
+      matchLevel: result.match_level,
+      person: result.title || platform.name,
+      title: result.title || 'Coincidencia visual',
+      href: result.url,
+      snippet: result.snippet || '',
+      imageUrl: result.image_url || null,
+      av1,
+      av2,
+    };
+  }
+
+  /* =========================================================
      Búsqueda
      ========================================================= */
 
@@ -400,15 +735,98 @@
     return clues;
   }
 
-  function startSearch(event) {
+  async function startSearch(event) {
     event.preventDefault();
-    if (state.running) return;
+    if (state.running || state.starting) return;
 
     const clues = validateForm();
     if (!clues) return;
 
+    state.starting = true;
+    try {
+      if (await checkHealth()) {
+        await startRealSearch(clues);
+        return;
+      }
+      startDemoSearch(clues);
+    } finally {
+      state.starting = false;
+    }
+  }
+
+  async function startRealSearch(clues) {
+    const file = (els.photoInput.files || [])[0];
+    if (!file) {
+      showError('Conectado al servidor: sube una foto de referencia para la búsqueda por rostro.');
+      els.uploadTrigger.focus();
+      return;
+    }
+
     hideError();
     clearTimers();
+
+    state.running = true;
+    state.clues = clues;
+    state.realResults = [];
+    state.abortController = new AbortController();
+
+    els.searchBtn.disabled = true;
+    els.searchBtn.setAttribute('aria-busy', 'true');
+    els.searchBtn.classList.add('is-loading');
+    els.searchBtnLabel.textContent = 'Consultando el servidor…';
+    els.progressPanel.hidden = false;
+    els.resetBtn.hidden = true;
+    els.sortNote.hidden = true;
+
+    els.engineList.innerHTML = '';
+    state.engines.clear();
+    const serverEngine = addEngineEntry('server', { name: 'Servidor local' });
+    startEngineProgress(serverEngine);
+    els.progressTitle.textContent = 'Conectando con el backend';
+    els.progressSub.textContent = `API en ${API_BASE}`;
+
+    setSynthesisRunning();
+    setResultsLoading();
+    announce('Enviando la búsqueda al servidor local.');
+
+    const form = new FormData();
+    form.append('image', file);
+    if (clues.name) form.append('name', clues.name);
+    if (clues.email) form.append('email', clues.email);
+    if (clues.phone) form.append('phone', clues.phone);
+    if (clues.city) form.append('city', clues.city);
+
+    try {
+      const response = await fetch(`${API_BASE}/api/search/stream`, {
+        method: 'POST',
+        body: form,
+        signal: state.abortController.signal,
+      });
+
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(`El servidor respondió ${response.status}. ${detail.slice(0, 180)}`);
+      }
+      if (!response.body) {
+        throw new Error('Este navegador no soporta respuestas en streaming.');
+      }
+
+      if (serverEngine) finishEngine(serverEngine, 'done', 'Conectado');
+      await consumeSSE(response.body);
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      // Solo un fallo de red indica que el servidor está apagado.
+      if (error instanceof TypeError) setMode(false);
+      failRealSearch(error instanceof Error ? error.message : 'No se pudo conectar con el servidor.');
+    }
+  }
+
+  function startDemoSearch(clues) {
+    hideError();
+    clearTimers();
+
+    // Los motores pueden venir de una búsqueda real anterior.
+    buildEngines();
 
     state.running = true;
     state.clues = clues;
@@ -477,7 +895,7 @@
           <h3>Todo listo para rastrear</h3>
           <p>Sube una foto o escribe un nombre. Cruzaremos las pistas en cinco fuentes y resumiremos lo importante aquí.</p>
           <div class="source-chips" aria-label="Fuentes de rastreo">
-            <span>Facial</span><span>Google</span><span>Bing</span><span>Yandex</span><span>SUNAT / Web</span>
+            <span>Facial</span><span>Google Lens</span><span>Redes</span><span>Correo</span><span>Teléfono</span><span>Web</span>
           </div>
         </div>
       </div>`;
@@ -507,15 +925,33 @@
       </div>`;
   }
 
-  function renderSynthesis(results, clues) {
+  function renderSynthesis(results, clues, options = {}) {
+    if (!results.length) {
+      els.synthesisStatus.className = 'status-pill status-pill--done';
+      els.synthesisStatus.innerHTML = '<span class="status-dot" aria-hidden="true"></span> Sin coincidencias';
+      els.synthesisSub.textContent = options.real
+        ? 'El backend no devolvió coincidencias'
+        : 'Sin resultados';
+      els.synthesisBody.innerHTML = `
+        <div class="synthesis-empty">
+          <div class="radar-art" aria-hidden="true"></div>
+          <div class="synthesis-empty-copy">
+            <h3>Sin coincidencias esta vez</h3>
+            <p>Prueba con otra foto o añade más pistas (nombre, correo o teléfono). Si no hay claves en el .env, la búsqueda inversa no puede consultar Google Lens.</p>
+          </div>
+        </div>`;
+      return;
+    }
+
     const best = results[0];
+    const hasFaceScore = results.some((result) => Number(result.similarity) > 0);
     const sources = new Set(results.map((result) => result.platform.name)).size;
     const nameMatches = results.filter((result) => result.matched.includes('name')).length;
     const emailMatches = results.filter((result) => result.matched.includes('email')).length;
     const cityMatches = results.filter((result) => result.matched.includes('city')).length;
 
     const sentences = [];
-    sentences.push(clues.photo
+    sentences.push(clues.photo && hasFaceScore
       ? `La mayor similitud facial apareció en <strong>${best.platform.name}</strong>.`
       : `La coincidencia más relevante provino de <strong>${best.platform.name}</strong>.`);
 
@@ -530,8 +966,8 @@
     if (clues.phone) chips.push('Teléfono');
     if (clues.city) chips.push('Ciudad');
 
-    const gaugeLabel = clues.photo ? 'mejor foto' : 'mejor match';
-    const scoreLabel = clues.photo ? 'Mejor similitud' : 'Mejor puntaje';
+    const gaugeLabel = hasFaceScore ? 'mejor foto' : 'mejor match';
+    const scoreLabel = hasFaceScore ? 'Mejor similitud' : 'Mejor puntaje';
 
     els.synthesisStatus.className = 'status-pill status-pill--done';
     els.synthesisStatus.innerHTML = '<span class="status-dot" aria-hidden="true"></span> Completado';
@@ -597,32 +1033,47 @@
 
   function badgeLabel(clue, platform) {
     if (clue === 'web') return platform.id === 'sunat' ? 'Web/SUNAT' : 'Web';
-    return BADGE_LABELS[clue];
+    return BADGE_LABELS[clue]
+      || CLUE_LABELS[clue]
+      || (clue.charAt(0).toUpperCase() + clue.slice(1));
   }
 
   function resultCardMarkup(result, index) {
     const { platform } = result;
-    const scoreLabel = state.clues?.photo ? 'Similitud' : 'Puntaje';
+    const scoreLabel = Number(result.similarity) > 0 ? 'Similitud' : 'Confianza';
+    const level = result.matchLevel
+      ? `<span class="badge badge--level">${MATCH_LEVEL_LABELS[result.matchLevel] || escapeHTML(result.matchLevel)}</span>`
+      : '';
 
     const badges = result.matched.map((clue) => (
       `<span class="badge">${icon('check')}${badgeLabel(clue, platform)}</span>`
-    )).join('');
+    )).join('') + level;
+
+    const avatar = result.imageUrl
+      ? `<img src="${escapeHTML(result.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+      : escapeHTML(initials(result.person));
+
+    const href = result.href || platform.url;
+    const snippet = result.snippet
+      ? `<p class="result-snippet">${escapeHTML(result.snippet)}</p>`
+      : '';
 
     return `
       <article class="result-card" style="--delay:${Math.min(index * 55, 330)}ms; --av1:${result.av1}; --av2:${result.av2}; --platform-color:${platform.color}">
         <div class="result-avatar" aria-hidden="true">
-          ${escapeHTML(initials(result.person))}
+          ${avatar}
           <span class="avatar-platform">${escapeHTML(platform.glyph)}</span>
         </div>
         <div class="result-main">
           <div class="result-meta">
-            <span class="platform-name"><span class="platform-dot"></span>${platform.name}</span>
-            <span class="entity-type">${platform.type}</span>
+            <span class="platform-name"><span class="platform-dot"></span>${escapeHTML(platform.name)}</span>
+            <span class="entity-type">${escapeHTML(platform.type)}</span>
           </div>
           <h3 class="result-title" title="${escapeHTML(result.title)}">${escapeHTML(result.title)}</h3>
-          <a class="result-link" href="${platform.url}" target="_blank" rel="noopener noreferrer">
-            ${platform.domain} ${icon('arrow-up-right')}<span class="sr-only"> (se abre en una pestaña nueva)</span>
+          <a class="result-link" href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">
+            ${escapeHTML(platform.domain)} ${icon('arrow-up-right')}<span class="sr-only"> (se abre en una pestaña nueva)</span>
           </a>
+          ${snippet}
           <div class="badges">${badges}</div>
         </div>
         <div class="result-score" role="img" aria-label="${scoreLabel} ${result.score} por ciento">
@@ -643,9 +1094,14 @@
      ========================================================= */
 
   function resetAll() {
+    if (state.abortController) {
+      state.abortController.abort();
+      state.abortController = null;
+    }
     clearTimers();
     state.running = false;
     state.clues = null;
+    state.realResults = [];
 
     els.form.reset();
     removePhoto();
@@ -727,4 +1183,6 @@
   buildEngines();
   resetEnginesUI();
   setAccordion(false);
+  checkHealth(true);
+  setInterval(() => checkHealth(true), 20000);
 })();

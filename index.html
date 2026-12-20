@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F8FAFC">
   <meta name="description" content="Rastro: panel de búsqueda OSINT con carga de foto, pistas opcionales, progreso en vivo y síntesis de hallazgos por relevancia.">
+  <meta name="rastro-api" content="http://127.0.0.1:8000">
   <title>Rastro · Búsqueda OSINT</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563EB'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/styles.css">
@@ -103,7 +104,10 @@
         <span class="brand-text">Rastro<span>.</span></span>
       </a>
       <div class="header-side">
-        <span class="demo-pill"><span class="demo-dot" aria-hidden="true"></span> Modo demostración</span>
+        <span id="mode-pill" class="demo-pill demo-pill--connecting">
+          <span class="demo-dot" aria-hidden="true"></span>
+          <span id="mode-pill-label">Conectando…</span>
+        </span>
       </div>
     </div>
   </header>
@@ -214,7 +218,7 @@
 
           <p class="privacy-note">
             <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
-            Prototipo demostrativo: la foto se procesa solo en tu navegador y no se envía a ningún servidor.
+            Con el servidor encendido, la foto se envía al backend local (127.0.0.1) solo al iniciar la búsqueda.
           </p>
         </form>
 
@@ -257,7 +261,7 @@
                 <h3>Todo listo para rastrear</h3>
                 <p>Sube una foto o escribe un nombre. Cruzaremos las pistas en cinco fuentes y resumiremos lo importante aquí.</p>
                 <div class="source-chips" aria-label="Fuentes de rastreo">
-                  <span>Facial</span><span>Google</span><span>Bing</span><span>Yandex</span><span>SUNAT / Web</span>
+                  <span>Facial</span><span>Google Lens</span><span>Redes</span><span>Correo</span><span>Teléfono</span><span>Web</span>
                 </div>
               </div>
             </div>
@@ -297,8 +301,8 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p><span class="footer-brand">Rastro</span> · Interfaz demostrativa de búsqueda OSINT.</p>
-      <p class="footer-note">Resultados simulados. No representan personas reales.</p>
+      <p><span class="footer-brand">Rastro</span> · Panel de búsqueda OSINT sobre fuentes públicas.</p>
+      <p class="footer-note">Con el servidor apagado se muestran resultados simulados de demostración.</p>
     </div>
   </footer>
 

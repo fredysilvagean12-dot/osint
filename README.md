@@ -16,7 +16,7 @@ Aplicación web en español para consolidar pistas de fuentes abiertas, compuest
 
 Rastro se divide en dos piezas independientes que comparten lenguaje visual y modelo de datos:
 
-- **Frontend:** panel responsive con carga de foto, nombre/alias, pistas opcionales (correo, teléfono, ciudad/país), progreso de cinco motores, síntesis de hallazgos y tarjetas ordenadas por relevancia. Funciona por sí solo con datos simulados.
+- **Frontend:** panel responsive con carga de foto, nombre/alias, pistas opcionales (correo, teléfono, ciudad/país), progreso de cinco motores, síntesis de hallazgos y tarjetas ordenadas por relevancia. Se conecta al backend local en `http://127.0.0.1:8000` cuando está encendido y solo cae a datos simulados si no responde.
 - **Backend:** API que recibe `multipart/form-data` (imagen + pistas), ejecuta los módulos con `asyncio`, compara rostros con InsightFace/OpenCV cuando están disponibles y emite por SSE los resultados finales ordenados por similitud facial y nivel de coincidencia.
 
 | Ficha técnica | Detalle |
@@ -29,7 +29,7 @@ Rastro se divide en dos piezas independientes que comparten lenguaje visual y mo
 | Visión | InsightFace, OpenCV y NumPy (opcionales) |
 | Pruebas | 18 pruebas de backend + verificaciones de frontend con jsdom |
 | CI/CD | GitHub Actions → GitHub Pages + ZIP descargable |
-| Estado | Frontend publicado; backend probado y ejecutable en local |
+| Estado | Frontend publicado y conectable al backend local; modo demostración solo si el servidor está apagado |
 
 ---
 
@@ -42,7 +42,8 @@ Rastro se divide en dos piezas independientes que comparten lenguaje visual y mo
 3. El layout principal usa CSS Grid con `minmax(0, 2fr) minmax(0, 3fr)`, equivalente al **40 % / 60 %** solicitado. Por debajo de 900 px las columnas se apilan; a 640 px se ajustan tipografía, espaciados, avatares y campos.
 4. `js/app.js` implementa la carga de imagen por clic o arrastre, la vista previa con `URL.createObjectURL`, el acordeón de pistas, la validación, la animación del progreso de los cinco motores, la generación de la síntesis y el reinicio de la búsqueda.
 5. Se cuidaron los estados inicial, cargando (esqueletos con shimmer), completado y error, además de `prefers-reduced-motion` y las áreas seguras (`env(safe-area-inset-*)`).
-6. Se verificó la interacción con jsdom: apertura del acordeón, validaciones, rastreo al 100 %, ocho tarjetas ordenadas, búsqueda solo con foto y reinicio.
+6. Se añadió la conexión real: al cargar la página se consulta `GET /api/health`; la píldora superior muestra **Conectado** si el backend responde y **Modo demostración** solo si está apagado. Al enviar el formulario se hace `POST /api/search/stream` con `FormData` y se leen los eventos SSE (`session`, `module`, `face`, `result`, `complete`) para actualizar el progreso y pintar los resultados reales.
+7. Se verificó la interacción con jsdom: apertura del acordeón, validaciones, rastreo al 100 %, ocho tarjetas ordenadas, búsqueda solo con foto y reinicio.
 
 ### 2.2 Backend
 
@@ -228,10 +229,18 @@ Sin InsightFace, OpenCV todavía puede detectar caras, pero no hay comparación.
 El archivo `backend/.env` (excluido de Git) contiene en esta máquina:
 
 ```env
+RASTRO_CORS_ORIGINS=http://localhost:8080,http://127.0.0.1:8080,http://127.0.0.1:8000,https://fredysilvagean12-dot.github.io
+RASTRO_IMGBB_API_KEY=
+RASTRO_SERPAPI_KEY=
 RASTRO_ENABLE_YANDEX_UPLOAD=true
 ```
 
-Esto habilita la carga de la imagen al endpoint público de **Yandex Images** durante la búsqueda inversa. La imagen se envía a un tercero: actívalo solo bajo tu responsabilidad. El resto de variables disponibles está documentado en `backend/.env.example` (claves de SerpApi, Serper, GitHub, registros públicos, límites, CORS, etc.).
+Para la búsqueda inversa real de la foto hacen falta dos claves gratuitas:
+
+1. **ImgBB** (`RASTRO_IMGBB_API_KEY`): aloja la imagen temporalmente y devuelve una URL pública. Se obtiene en [api.imgbb.com](https://api.imgbb.com/).
+2. **SerpApi** (`RASTRO_SERPAPI_KEY`): ejecuta el motor `google_lens` con esa URL. Se obtiene en [serpapi.com](https://serpapi.com/manage-api-key) (plan gratuito de 100 búsquedas/mes).
+
+Sin claves, el backend sigue funcionando con las fuentes abiertas (DuckDuckGo, GitHub, DNS, Gravatar), pero no habrá búsqueda inversa por imagen. La carga a **Yandex Images** (`RASTRO_ENABLE_YANDEX_UPLOAD=true`) también envía la imagen a un tercero: actívala solo bajo tu responsabilidad. El resto de variables está documentado en `backend/.env.example`.
 
 ---
 
@@ -285,7 +294,7 @@ Comprobaciones rápidas:
 
 Si quieres abrirlo desde **otra** computadora en la misma red Wi-Fi, usa la IP local del teléfono (por ejemplo `http://192.168.1.20:8000/docs`); `--host 0.0.0.0` ya permite esa conexión. Para ver la IP del teléfono puedes usar `ifconfig` o `ip addr` según lo que tengas instalado.
 
-> Nota: el frontend publicado en GitHub Pages es una demo visual independiente y todavía no consume este backend. Para probar la API real desde el navegador del teléfono usa Swagger (`/docs`). El día que se conecten, habrá que configurar CORS y servir la API por HTTPS para evitar bloqueos de contenido mixto.
+> Nota: el frontend ya consume este backend (CORS habilitado para `http://127.0.0.1:8080`, `http://127.0.0.1:8000` y `https://fredysilvagean12-dot.github.io`). Lo más fiable es abrir la interfaz servida en local (`http://127.0.0.1:8080`) con el backend encendido. Desde GitHub Pages (HTTPS) el navegador puede aplicar restricciones de contenido mixto o de red privada al llamar a `http://127.0.0.1:8000`; en ese caso usa la interfaz local. Swagger (`/docs`) sigue disponible para probar la API directamente.
 
 ### 7.4 Ejemplo con curl
 
@@ -359,8 +368,8 @@ Esta entrega es una aplicación web, no una app Android nativa, por lo que el pi
 
 ## 12. Estado actual
 
-- Frontend completo y publicado.
-- Backend completo, con 18 pruebas superadas y CI en verde.
+- Frontend completo, publicado y conectado al backend local por SSE.
+- Backend completo, con 20 pruebas superadas y CI en verde.
 - Entorno virtual local creado con las dependencias básicas.
-- `.env` local con la carga a Yandex habilitada.
-- Pendiente opcional: instalar los extras ML en un entorno Linux compatible, configurar claves de proveedores y conectar el frontend con el backend.
+- `.env` local con la carga a Yandex habilitada y espacio para las claves de ImgBB/SerpApi.
+- Pendiente opcional: pegar las claves gratuitas de ImgBB y SerpApi para la búsqueda inversa real, e instalar los extras ML en un entorno Linux compatible para la comparación facial por embeddings.

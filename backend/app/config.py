@@ -71,18 +71,24 @@ class Settings:
     min_confidence: float = 30.0
     face_match_threshold: float = 45.0
 
-    # CORS para el frontend local.
+    # CORS para el frontend local y GitHub Pages.
     cors_origins: tuple[str, ...] = (
         "http://localhost:8080",
         "http://127.0.0.1:8080",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://127.0.0.1:8000",
+        "https://fredysilvagean12-dot.github.io",
     )
     user_agent: str = "RastroOSINT/1.0 (public-data research; contact: local)"
 
     # Proveedores opcionales.
     serpapi_key: str | None = None
     google_lens_endpoint: str = "https://serpapi.com/search.json"
+    # ImgBB aloja la imagen temporalmente para obtener una URL pública
+    # que Google Lens (SerpApi) pueda analizar.
+    imgbb_api_key: str | None = None
+    imgbb_upload_endpoint: str = "https://api.imgbb.com/1/upload"
     serper_api_key: str | None = None
     github_token: str | None = None
     yandex_images_api_url: str | None = None
@@ -122,6 +128,8 @@ class Settings:
             user_agent=_env_str("RASTRO_USER_AGENT") or defaults.user_agent,
             serpapi_key=_env_str("RASTRO_SERPAPI_KEY"),
             google_lens_endpoint=_env_str("RASTRO_GOOGLE_LENS_ENDPOINT") or defaults.google_lens_endpoint,
+            imgbb_api_key=_env_str("RASTRO_IMGBB_API_KEY"),
+            imgbb_upload_endpoint=_env_str("RASTRO_IMGBB_UPLOAD_ENDPOINT") or defaults.imgbb_upload_endpoint,
             serper_api_key=_env_str("RASTRO_SERPER_API_KEY"),
             github_token=_env_str("RASTRO_GITHUB_TOKEN"),
             yandex_images_api_url=_env_str("RASTRO_YANDEX_IMAGES_API_URL"),

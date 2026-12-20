@@ -26,6 +26,12 @@ async def health(request: Request) -> dict:
         "offline": settings.offline,
         "face_engine": face_engine.status if face_engine else "unavailable",
         "modules": [module.id for module in modules],
+        "providers": {
+            "serpapi_google_lens": bool(settings.serpapi_key),
+            "imgbb": bool(settings.imgbb_api_key),
+            "serper": bool(settings.serper_api_key),
+            "github": bool(settings.github_token),
+        },
     }
 
 
@@ -40,6 +46,7 @@ async def search_stream(
     name: Annotated[str | None, Form(max_length=120)] = None,
     email: Annotated[str | None, Form(max_length=254)] = None,
     phone: Annotated[str | None, Form(max_length=32)] = None,
+    city: Annotated[str | None, Form(max_length=80)] = None,
     public_image_url: Annotated[str | None, Form(max_length=2048)] = None,
 ) -> StreamingResponse:
     settings: Settings = request.app.state.settings
@@ -66,6 +73,7 @@ async def search_stream(
         name=(name or "").strip() or None,
         email=(email or "").strip() or None,
         phone=(phone or "").strip() or None,
+        city=(city or "").strip() or None,
         public_image_url=(public_image_url or "").strip() or None,
     )
 
