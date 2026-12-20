@@ -17,7 +17,7 @@ UPLOAD_TIMEOUT = 30.0
 
 # Orden de preferencia de los hosts de imágenes. Se mantiene también en
 # /api/health para que el frontend sepa qué se intenta.
-IMAGE_HOSTS = ("catbox", "tmpfiles", "pomf", "quax", "0x0")
+IMAGE_HOSTS = ("catbox", "pomf", "quax", "tmpfiles", "0x0")
 
 
 def _filename_for(mime: str) -> str:
@@ -177,11 +177,35 @@ Uploader = Callable[
 
 _PROVIDERS: tuple[tuple[str, Uploader], ...] = (
     ("catbox", _upload_catbox),
-    ("tmpfiles", _upload_tmpfiles),
     ("pomf", _upload_pomf),
     ("quax", _upload_quax),
+    ("tmpfiles", _upload_tmpfiles),
     ("0x0", _upload_0x0),
 )
+
+
+async def _verify_image_url(http: httpx.AsyncClient, url: str) -> str | None:
+    """Comprueba que la URL sirva realmente una imagen.
+
+    Algunos hosts (p. ej. tmpfiles.org) devuelven una página HTML con
+    redirección en lugar del archivo; Google Lens no puede analizarla. Se
+    pide un rango pequeño y se acepta solo ``image/*``.
+    """
+
+    try:
+        response = await http.get(
+            url,
+            headers={"Range": "bytes=0-1023"},
+            follow_redirects=True,
+            timeout=UPLOAD_TIMEOUT,
+        )
+    except httpx.HTTPError as exc:
+        return type(exc).__name__
+
+    content_type = response.headers.get("content-type", "").split(";")[0].strip()
+    if response.status_code in {200, 206} and content_type.startswith("image/"):
+        return None
+    return f"no sirve imagen ({response.status_code} {content_type or 'sin content-type'})"
 
 
 async def upload_image(
@@ -194,9 +218,10 @@ async def upload_image(
 ) -> tuple[str | None, str | None]:
     """Sube la imagen a un host público y devuelve ``(url, host)``.
 
-    Prueba en orden catbox.moe, tmpfiles.org, pomf.lain.la, qu.ax y 0x0.st
-    (sin claves, todo multipart con httpx). Si ``attempts`` se pasa, se
-    rellena con el resultado de cada intento para diagnosticar desde el SSE.
+    Prueba en orden catbox.moe, pomf.lain.la, qu.ax, tmpfiles.org y 0x0.st
+    (sin claves, todo multipart con httpx) y descarta las URLs que no sirvan
+    una imagen real. Si ``attempts`` se pasa, se rellena con el resultado de
+    cada intento para diagnosticar desde el SSE.
 
     Si todos fallan devuelve ``(None, None)`` y la búsqueda continúa con las
     demás fuentes.
@@ -209,10 +234,14 @@ async def upload_image(
 
     for host, provider in _PROVIDERS:
         url, error = await provider(http, settings, image, filename, mime)
-        if attempts is not None:
-            attempts.append({"host": host, "ok": True} if url else {"host": host, "error": error or "falló"})
         if url:
+            error = await _verify_image_url(http, url)
+        if url and not error:
+            if attempts is not None:
+                attempts.append({"host": host, "ok": True})
             return url, host
+        if attempts is not None:
+            attempts.append({"host": host, "error": error or "falló"})
         logger.info("Subida a %s falló: %s", host, error)
 
     return None, None
