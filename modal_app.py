@@ -39,19 +39,12 @@ image = (
     # Pre-descarga el modelo facial buffalo_l durante el build para que el
     # arranque en frío no tenga que bajar ~300 MB en la primera petición.
     .run_commands(
-        """
-        cd /root/backend && python - <<'PY'
-from insightface.app import FaceAnalysis
-
-engine = FaceAnalysis(
-    name="buffalo_l",
-    allowed_modules=["detection", "recognition"],
-    providers=["CPUExecutionProvider"],
-)
-engine.prepare(ctx_id=-1, det_size=(640, 640))
-print("Modelo buffalo_l listo")
-PY
-        """
+        "python -c \"from insightface.app import FaceAnalysis; "
+        "engine = FaceAnalysis(name='buffalo_l', "
+        "allowed_modules=['detection', 'recognition'], "
+        "providers=['CPUExecutionProvider']); "
+        "engine.prepare(ctx_id=-1, det_size=(640, 640)); "
+        "print('Modelo buffalo_l listo')\""
     )
 )
 
