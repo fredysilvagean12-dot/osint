@@ -237,7 +237,7 @@ RASTRO_INSIGHTFACE_DET_SIZE=320
 RASTRO_ENABLE_YANDEX_UPLOAD=true
 ```
 
-La subida temporal de la foto no necesita clave: `app/uploader.py` usa **catbox.moe** y, como respaldo, **0x0.st**. Solo se necesita **SerpApi** (`RASTRO_SERPAPI_KEY`) para ejecutar `google_lens`; se obtiene en [serpapi.com](https://serpapi.com/manage-api-key) (plan gratuito de 100 búsquedas/mes).
+La subida temporal de la foto no necesita clave: `app/uploader.py` usa **catbox.moe** y, como respaldos, **pomf.lain.la**, **qu.ax**, **tmpfiles.org** y **0x0.st**; además verifica que la URL devuelta sirva una imagen real (no una página HTML) antes de pasarla a Lens. Solo se necesita **SerpApi** (`RASTRO_SERPAPI_KEY`) para ejecutar `google_lens`; se obtiene en [serpapi.com](https://serpapi.com/manage-api-key) (plan gratuito de 100 búsquedas/mes).
 
 Sin SerpApi, el backend sigue funcionando con las fuentes abiertas (DuckDuckGo, GitHub, DNS, Gravatar), pero no habrá búsqueda inversa por Google Lens. La carga a **Yandex Images** (`RASTRO_ENABLE_YANDEX_UPLOAD=true`) también envía la imagen a un tercero: actívala solo bajo tu responsabilidad. El resto de variables está documentado en `backend/.env.example`.
 
@@ -370,7 +370,7 @@ Esta entrega es una aplicación web, no una app Android nativa, por lo que el pi
 
 - Frontend completo, publicado y conectado al backend local por SSE.
 - Backend completo, con 21 pruebas superadas y CI en verde.
-- Búsqueda inversa real con catbox.moe + Google Lens (SerpApi), probada de extremo a extremo.
+- Búsqueda inversa real con subida temporal + Google Lens (SerpApi), probada de extremo a extremo.
 - InsightFace activo en Termux con `buffalo_s` (detección 320 px) y comparación facial real: misma foto 100 %, personas distintas 0 %.
 - Servidores locales encendidos en `http://127.0.0.1:8000` y `http://127.0.0.1:8080`.
 - Pendiente opcional: instalar `buffalo_l` para más precisión, configurar `RASTRO_SERPER_API_KEY`/`RASTRO_GITHUB_TOKEN` y conectar más fuentes de registros públicos.

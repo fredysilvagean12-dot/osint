@@ -3,28 +3,35 @@
 ## Lo completado
 
 - **Backend desplegado en Modal:** `modal_app.py` sirve la app FastAPI de `backend/` con `@modal.asgi_app()` en
-  `https://fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run`.
-  - Imagen `debian_slim` con Python 3.11, dependencias de `backend/requirements.txt`, `libgl1`/`libglib2.0-0`
-    y el modelo facial `buffalo_l` pre-descargado durante el build.
-  - Secretos de Modal `osint-secrets` (`SERPAPI_API_KEY`, `RASTRO_SERPAPI_KEY`) inyectados por el workflow.
-  - Verificado con `curl`: `/` y `/api/health` responden 200; `face_engine: "insightface"` y
-    `providers.serpapi_google_lens: true`.
-- **Workflow `Deploy to Modal` en verde** (run `50635123393`), con Python 3.11 en la CLI de Modal.
-- **Frontend apuntando a Modal:** `index.html` (`<meta name="rastro-api">`) y el respaldo de `js/app.js`
-  usan la URL de Modal en lugar de `127.0.0.1:8000`. Se conserva `?rastro-api=http://127.0.0.1:8000`
-  para volver al backend local.
+  `https://fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run` (imagen Python 3.11 con
+  `buffalo_l` pre-descargado y secretos `osint-secrets`).
+- **Diagnóstico del "0 resultados":** el motor facial y Lens sí funcionaban; lo que fallaba era la subida de la
+  imagen. Desde la IP de Modal:
+  - `catbox.moe` responde **HTTP 412** (bloquea la IP del datacenter).
+  - `0x0.st` tiene las subidas desactivadas a nivel global.
+  - `tmpfiles.org` acepta la subida, pero su enlace directo redirige a una **página HTML**, así que Google Lens
+    no recibe una imagen.
+- **Solución aplicada:**
+  - `uploader.py` prueba `catbox` → `pomf.lain.la` → `qu.ax` → `tmpfiles` → `0x0`, con timeout de 30 s por subida.
+  - Antes de usar la URL se hace una petición de verificación: solo se acepta si responde `200/206` con
+    `Content-Type: image/*`.
+  - El evento SSE de `reverse_image` ahora incluye `face_cropped` y `upload_attempts` (host y error de cada intento).
+  - `face.py` amplía el margen del recorte facial de **18 % a 42 %** (pelo y hombros, sin torso).
+- **Verificado en producción:** búsqueda con Lena → host `pomf`, rostro detectado (`insightface`), Google Lens
+  devolvió **6 resultados** ordenados (100 % de similitud) en ~15 s.
 
 ## Archivos modificados
 
-- `modal_app.py` — app Modal completa (imagen, secretos, ASGI de FastAPI, buffalo_l pre-descargado).
-- `.github/workflows/deploy-modal.yml` — Python 3.11 para la CLI de Modal.
-- `index.html` — meta `rastro-api` y nota de privacidad apuntan a Modal.
-- `js/app.js` — URL por defecto de `API_BASE` apunta a Modal.
-- `README.md` y `ESTADO.md` — documentación de la URL desplegada.
+- `backend/app/uploader.py` — múltiples hosts, verificación de URL de imagen y diagnóstico por intento.
+- `backend/app/config.py` — endpoints configurables de pomf, qu.ax y tmpfiles.
+- `backend/app/routes.py` — `/api/health` lista los hosts reales.
+- `backend/app/modules/reverse_image.py` — meta con `face_cropped` y `upload_attempts`.
+- `backend/app/face.py` — margen del recorte facial al 42 %.
+- `backend/tests/test_uploader.py` — pruebas de respaldos, verificación y orden de hosts.
+- `README.md`, `REPORTE_PROYECTO.md` y `ESTADO.md` — documentación.
 
 ## Siguiente paso exacto
 
-1. Abrir `https://fredysilvagean12-dot.github.io/osint/` y comprobar que la píldora superior dice
-   **Conectado** contra el backend de Modal.
-2. Hacer una búsqueda real con foto para validar el flujo SSE completo en la nube.
-3. Opcional: para usar el backend local, abrir el frontend con `?rastro-api=http://127.0.0.1:8000`.
+1. Volver a probar la web (`https://fredysilvagean12-dot.github.io/osint/`) con la foto original.
+2. Si Lens sigue sin coincidencias, revisar en el evento `reverse_image` el campo `upload_attempts` y el
+   `image_host`; si hay host `ok`, el problema sería del recorte o de la propia imagen.
