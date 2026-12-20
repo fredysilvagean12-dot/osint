@@ -73,12 +73,11 @@ class Settings:
 
     # CORS para el frontend local y GitHub Pages.
     cors_origins: tuple[str, ...] = (
+        "*",
+        "https://fredysilvagean12-dot.github.io",
         "http://localhost:8080",
         "http://127.0.0.1:8080",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
         "http://127.0.0.1:8000",
-        "https://fredysilvagean12-dot.github.io",
     )
     user_agent: str = "RastroOSINT/1.0 (public-data research; contact: local)"
 

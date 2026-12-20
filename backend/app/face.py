@@ -189,6 +189,83 @@ class FaceEngine:
                 self._app = app
         return self._app
 
+    # ------------------------------------------------------------------
+    # Recorte facial para búsqueda inversa (solo la cara, no el fondo/ropa)
+    # ------------------------------------------------------------------
+
+    def crop_face(self, image_bytes: bytes) -> bytes | None:
+        """Devuelve el recorte del rostro principal con un margen del 18 %,
+        limitado a los bordes de la imagen, o ``None`` si no se detecta rostro.
+
+        El recorte se prepara para ser subido al host temporal, de modo que
+        Google Lens reciba únicamente la cara y no la ropa o el fondo.
+        """
+        if not self.settings.enable_face_engine:
+            return None
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            return None
+
+        try:
+            buffer = np.frombuffer(image_bytes, dtype=np.uint8)
+            image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+        except Exception:
+            return None
+
+        if image is None:
+            return None
+
+        height, width = image.shape[:2]
+
+        if _has_module("insightface"):
+            try:
+                app = self._get_app()
+                faces = app.get(image)
+            except Exception:
+                faces = []
+            if faces:
+                face = max(
+                    faces,
+                    key=lambda item: float((item.bbox[2] - item.bbox[0]) * (item.bbox[3] - item.bbox[1])),
+                )
+                x1, y1, x2, y2 = [float(value) for value in face.bbox]
+            else:
+                boxes = self._detect_opencv(cv2, image)
+                if not boxes:
+                    return None
+                x1, y1, w, h = max(boxes, key=lambda box: box[2] * box[3])
+                x1, y1, x2, y2 = float(x1), float(y1), float(x1 + w), float(y1 + h)
+        else:
+            boxes = self._detect_opencv(cv2, image)
+            if not boxes:
+                return None
+            x1, y1, w, h = max(boxes, key=lambda box: box[2] * box[3])
+            x1, y1, x2, y2 = float(x1), float(y1), float(x1 + w), float(y1 + h)
+
+        margin = 0.18
+        box_w = x2 - x1
+        box_h = y2 - y1
+        cx1 = max(0.0, x1 - box_w * margin)
+        cy1 = max(0.0, y1 - box_h * margin)
+        cx2 = min(float(width), x2 + box_w * margin)
+        cy2 = min(float(height), y2 + box_h * margin)
+
+        top, left = int(cy1), int(cx1)
+        bottom, right = int(cy2), int(cx2)
+        if bottom <= top or right <= left:
+            return None
+
+        crop = image[top:bottom, left:right]
+        if crop.size == 0:
+            return None
+
+        ok, encoded = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        if not ok:
+            return None
+        return encoded.tobytes()
+
     def _detect_opencv(self, cv2: Any, image: Any) -> list[tuple[int, int, int, int]]:
         try:
             if self._cascade is None:

@@ -7,3 +7,15 @@ httpx>=0.27,<1.0
 python-dotenv>=1.0
 phonenumbers>=8.13
 dnspython>=2.6
+
+# Visión: motor facial InsightFace buffalo_l y sus dependencias directas.
+# opencv-python-headless provee cv2 sin librerías de GUI (servidor sin monitor).
+# insightface tira de opencv-python como dependencia transitiva; el Dockerfile
+# desinstala opencv-python tras instalar requirements.txt para evitar dos cv2.
+numpy>=1.26,<3
+opencv-python-headless>=4.9
+insightface>=0.7.3
+onnxruntime>=1.17
+onnx>=1.14
+tqdm>=4.6
+requests>=2.31

@@ -6,9 +6,13 @@
      ========================================================= */
 
   // Backend local de Termux. Se puede sobreescribir con
-  // <meta name="rastro-api" content="http://..."> en index.html.
+  // <meta name="rastro-api" content="http://..."> en index.html o con
+  // `?rastro-api=http://...` en el primer parámetro de la URL.
+  // Por defecto apunta a http://127.0.0.1:8000 (respaldo local).
   const API_BASE = (
-    document.querySelector('meta[name="rastro-api"]')?.content || 'http://127.0.0.1:8000'
+    new URLSearchParams(window.location.search).get('rastro-api')
+    || document.querySelector('meta[name="rastro-api"]')?.content
+    || 'http://127.0.0.1:8000'
   ).replace(/\/+$/, '');
 
   /* =========================================================

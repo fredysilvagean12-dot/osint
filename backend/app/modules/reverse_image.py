@@ -187,11 +187,21 @@ class ReverseImageModule(BaseModule):
     async def run(self, context: SearchContext) -> ModuleOutcome:
         image_host: str | None = None
         if not context.query.public_image_url and context.image and not context.settings.offline:
+            upload_bytes = context.image
+            upload_mime = context.image_mime or "image/jpeg"
+            # Recorta el rostro principal (margen 18 %) para que Google Lens
+            # reciba únicamente la cara y no la ropa o el fondo.
+            face_crop = context.face.crop_face(context.image)
+            if face_crop is not None:
+                upload_bytes = face_crop
+                upload_mime = "image/jpeg"
+            else:
+                logger.info("No se detectó rostro; se sube la imagen completa")
             public_url, image_host = await upload_image(
                 context.http,
                 context.settings,
-                context.image,
-                mime=context.image_mime or "image/jpeg",
+                upload_bytes,
+                mime=upload_mime,
             )
             if public_url:
                 context.query.public_image_url = public_url
