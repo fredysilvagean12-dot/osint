@@ -27,9 +27,9 @@ Rastro se divide en dos piezas independientes que comparten lenguaje visual y mo
 | Backend | Python 3.11+, FastAPI, asyncio, httpx |
 | Streaming | SSE (`text/event-stream`) |
 | Visión | InsightFace, OpenCV y NumPy (opcionales) |
-| Pruebas | 18 pruebas de backend + verificaciones de frontend con jsdom |
+| Pruebas | 21 pruebas de backend + verificaciones de frontend con jsdom |
 | CI/CD | GitHub Actions → GitHub Pages + ZIP descargable |
-| Estado | Frontend publicado y conectable al backend local; modo demostración solo si el servidor está apagado |
+| Estado | Frontend conectado al backend local; InsightFace activo en Termux; modo demostración solo si el servidor está apagado |
 
 ---
 
@@ -54,7 +54,7 @@ Rastro se divide en dos piezas independientes que comparten lenguaje visual y mo
 5. `FaceEngine` decodifica la imagen con OpenCV, detecta el rostro de mayor área y obtiene un embedding 512-D normalizado con InsightFace (`buffalo_l`). Si faltan dependencias, degrada a detección OpenCV o a modo sin rostro.
 6. `FaceMatcher` descarga las fotos de perfil candidatas con validación anti-SSRF y límite de tamaño, calcula similitud coseno y convierte el valor a porcentaje 0–100.
 7. `ranking.py` combina similitud facial y pistas, asigna nivel de coincidencia, deduplica por URL canónica y ordena el resultado final.
-8. Se añadieron 18 pruebas con pytest y un job de backend en GitHub Actions.
+8. Se añadieron 21 pruebas con pytest y un job de backend en GitHub Actions.
 
 ### 2.3 Decisiones de diseño
 
@@ -95,7 +95,7 @@ osint/
 │   │       ├── email_lookup.py    Sintaxis, MX, desechables y Gravatar
 │   │       ├── phone_lookup.py    phonenumbers + búsqueda pública
 │   │       └── web_lookup.py      Dorks abiertos + registros públicos
-│   ├── tests/                     18 pruebas: ranking, alias, API, SSE, matching...
+│   ├── tests/                     21 pruebas: ranking, alias, API, SSE, matching...
 │   ├── requirements.txt           Dependencias base
 │   ├── requirements-dev.txt       Base + pytest
 │   ├── requirements-ml.txt        Base + OpenCV/InsightFace/ONNX Runtime
@@ -209,12 +209,12 @@ Se ejecutan simultáneamente con asyncio y un timeout configurable por módulo (
 ### 6.4 Pipeline facial
 
 1. OpenCV decodifica la imagen y, si InsightFace está disponible, se detecta la cara de mayor área.
-2. Se obtiene un embedding 512-D normalizado con el modelo `buffalo_l`.
+2. Se obtiene un embedding 512-D normalizado con el modelo configurado (`RASTRO_INSIGHTFACE_MODEL`, por defecto `buffalo_l`; en Termux se usa `buffalo_s` con detección a 320 px por memoria y velocidad).
 3. Por cada candidato con `image_url`, se descarga la imagen con límites de tamaño y bloqueo de hosts privados.
 4. Se calcula similitud coseno y se calibra a porcentaje: `(cos - 0.1) / 0.7`, acotado a 0–100.
 5. Si el porcentaje supera `RASTRO_FACE_MATCH_THRESHOLD` (45 %), se añade la pista `rostro`.
 
-Sin InsightFace, OpenCV todavía puede detectar caras, pero no hay comparación. Sin OpenCV, el motor facial se marca como no disponible y el resto de la búsqueda continúa.
+En Termux/Android el motor corre con `pkg install python-numpy python-onnxruntime opencv-python` + `insightface`. Como no existe paquete `onnx`, `app/onnx_compat.py` aporta su API de metadatos sobre onnxruntime. Verificado en el dispositivo: misma foto = 100 %, personas distintas = 0 %. Sin InsightFace, OpenCV todavía puede detectar caras, pero no hay comparación; sin OpenCV, el motor facial se marca como no disponible y el resto de la búsqueda continúa.
 
 ### 6.5 Ranking
 
@@ -230,17 +230,15 @@ El archivo `backend/.env` (excluido de Git) contiene en esta máquina:
 
 ```env
 RASTRO_CORS_ORIGINS=http://localhost:8080,http://127.0.0.1:8080,http://127.0.0.1:8000,https://fredysilvagean12-dot.github.io
-RASTRO_IMGBB_API_KEY=
 RASTRO_SERPAPI_KEY=
+RASTRO_INSIGHTFACE_MODEL=buffalo_s
+RASTRO_INSIGHTFACE_DET_SIZE=320
 RASTRO_ENABLE_YANDEX_UPLOAD=true
 ```
 
-Para la búsqueda inversa real de la foto hacen falta dos claves gratuitas:
+La subida temporal de la foto no necesita clave: `app/uploader.py` usa **catbox.moe** y, como respaldo, **0x0.st**. Solo se necesita **SerpApi** (`RASTRO_SERPAPI_KEY`) para ejecutar `google_lens`; se obtiene en [serpapi.com](https://serpapi.com/manage-api-key) (plan gratuito de 100 búsquedas/mes).
 
-1. **ImgBB** (`RASTRO_IMGBB_API_KEY`): aloja la imagen temporalmente y devuelve una URL pública. Se obtiene en [api.imgbb.com](https://api.imgbb.com/).
-2. **SerpApi** (`RASTRO_SERPAPI_KEY`): ejecuta el motor `google_lens` con esa URL. Se obtiene en [serpapi.com](https://serpapi.com/manage-api-key) (plan gratuito de 100 búsquedas/mes).
-
-Sin claves, el backend sigue funcionando con las fuentes abiertas (DuckDuckGo, GitHub, DNS, Gravatar), pero no habrá búsqueda inversa por imagen. La carga a **Yandex Images** (`RASTRO_ENABLE_YANDEX_UPLOAD=true`) también envía la imagen a un tercero: actívala solo bajo tu responsabilidad. El resto de variables está documentado en `backend/.env.example`.
+Sin SerpApi, el backend sigue funcionando con las fuentes abiertas (DuckDuckGo, GitHub, DNS, Gravatar), pero no habrá búsqueda inversa por Google Lens. La carga a **Yandex Images** (`RASTRO_ENABLE_YANDEX_UPLOAD=true`) también envía la imagen a un tercero: actívala solo bajo tu responsabilidad. El resto de variables está documentado en `backend/.env.example`.
 
 ---
 
@@ -257,25 +255,26 @@ Abrir `http://localhost:8080` en el navegador.
 
 ### 7.2 Backend
 
-El entorno virtual ya está creado en `backend/.venv` con las dependencias básicas instaladas. Para recrearlo desde cero:
+El entorno virtual ya está creado en `backend/.venv` (con acceso a los paquetes nativos de Termux). Para recrearlo desde cero:
 
 ```bash
+# Dependencias nativas (Termux + TUR; opencv viene del repo x11)
+pkg install -y python-numpy python-onnxruntime opencv-python python-scipy \
+  python-scikit-image build-essential x11-repo
+
 cd /data/data/com.termux/files/home/osint/backend
-python3 -m venv .venv
+python3 -m venv --system-site-packages .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+# InsightFace (sin recompilar onnxruntime):
+pip install cython tqdm requests
+pip install --no-deps --no-build-isolation insightface
 ```
 
 Comando exacto para encenderlo (desde Termux):
 
 ```bash
-cd /data/data/com.termux/files/home/osint/backend && source .venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-En una sola línea, sin activar el entorno:
-
-```bash
-cd /data/data/com.termux/files/home/osint/backend && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+cd /data/data/com.termux/files/home/osint/backend && .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 ### 7.3 Probarlo desde el navegador del celular
@@ -369,7 +368,8 @@ Esta entrega es una aplicación web, no una app Android nativa, por lo que el pi
 ## 12. Estado actual
 
 - Frontend completo, publicado y conectado al backend local por SSE.
-- Backend completo, con 20 pruebas superadas y CI en verde.
-- Entorno virtual local creado con las dependencias básicas.
-- `.env` local con la carga a Yandex habilitada y espacio para las claves de ImgBB/SerpApi.
-- Pendiente opcional: pegar las claves gratuitas de ImgBB y SerpApi para la búsqueda inversa real, e instalar los extras ML en un entorno Linux compatible para la comparación facial por embeddings.
+- Backend completo, con 21 pruebas superadas y CI en verde.
+- Búsqueda inversa real con catbox.moe + Google Lens (SerpApi), probada de extremo a extremo.
+- InsightFace activo en Termux con `buffalo_s` (detección 320 px) y comparación facial real: misma foto 100 %, personas distintas 0 %.
+- Servidores locales encendidos en `http://127.0.0.1:8000` y `http://127.0.0.1:8080`.
+- Pendiente opcional: instalar `buffalo_l` para más precisión, configurar `RASTRO_SERPER_API_KEY`/`RASTRO_GITHUB_TOKEN` y conectar más fuentes de registros públicos.

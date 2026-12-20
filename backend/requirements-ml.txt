@@ -1,4 +1,9 @@
 -r requirements.txt
+# En Termux/Android ARM64 conviene usar los paquetes nativos:
+#   pkg install python-numpy python-onnxruntime opencv-python python-scipy \
+#     python-scikit-image build-essential x11-repo
+#   pip install --no-deps insightface && pip install tqdm requests cython
+# En Linux x86_64 los siguientes paquetes funcionan con wheels estándar:
 numpy>=1.26
 opencv-python-headless>=4.9
 insightface>=0.7.3

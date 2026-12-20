@@ -28,7 +28,8 @@ async def health(request: Request) -> dict:
         "modules": [module.id for module in modules],
         "providers": {
             "serpapi_google_lens": bool(settings.serpapi_key),
-            "imgbb": bool(settings.imgbb_api_key),
+            "image_upload": True,
+            "image_hosts": ["catbox", "0x0"],
             "serper": bool(settings.serper_api_key),
             "github": bool(settings.github_token),
         },

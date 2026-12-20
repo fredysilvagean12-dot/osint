@@ -29,8 +29,9 @@ Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysil
 4. `SearchOrchestrator` ejecuta los módulos con `asyncio.gather` implícito vía tareas, con timeout por módulo, cola de eventos, heartbeats y cancelación limpia. Emite estados en vivo y, al final, los resultados globalmente ordenados.
 5. `FaceEngine` usa InsightFace (`buffalo_l`) y OpenCV para detectar la cara de mayor área, generar embeddings 512-D normalizados y comparar por similitud coseno. Si faltan dependencias, degrada a detección OpenCV o a modo sin rostro sin romper la búsqueda.
 6. `FaceMatcher` descarga las fotos de perfil de los candidatos con protección anti-SSRF, límite de tamaño y concurrencia controlada; luego puntúa, deduplica y ordena.
-7. Se añadió la búsqueda inversa real: la foto se sube a **ImgBB** para obtener una URL pública y se consulta **Google Lens vía SerpApi**; los resultados se estructuran con enlace, título, miniatura y nivel de coincidencia. También se amplió CORS para el frontend local y GitHub Pages.
-8. Se añadieron 20 pruebas (ranking, alias, parser de DuckDuckGo, proveedores inversos, subida a ImgBB, matching y flujo SSE de la API) y un job de backend en GitHub Actions.
+7. Se añadió la búsqueda inversa real: la foto se sube a **catbox.moe** (respaldo **0x0.st**) para obtener una URL pública y se consulta **Google Lens vía SerpApi**; los resultados se estructuran con enlace, título, miniatura y nivel de coincidencia. También se amplió CORS para el frontend local y GitHub Pages.
+8. Se activó **InsightFace** en Termux/Android ARM64 con paquetes nativos (`python-numpy`, `python-onnxruntime`, `opencv-python`, `python-scipy`, `python-scikit-image`), `insightface 2.2` sin recompilar y el modelo `buffalo_s`. Como Termux no tiene el paquete `onnx`, `app/onnx_compat.py` expone su API de metadatos sobre onnxruntime.
+9. Se añadieron 21 pruebas (ranking, alias, parser de DuckDuckGo, proveedores inversos, subida de imagen, matching y flujo SSE de la API) y un job de backend en GitHub Actions.
 
 ### Decisiones de diseño
 
@@ -62,11 +63,12 @@ osint/
 │   │   ├── matching.py           Comparación cara ↔ fotos candidatas
 │   │   ├── ranking.py            Puntuación, deduplicación y orden
 │   │   ├── images.py             Sniffing, límites y anti-SSRF
-│   │   ├── uploader.py           Subida temporal de la foto a ImgBB
+│   │   ├── uploader.py           Subida temporal de la foto (catbox.moe / 0x0.st)
+│   │   ├── onnx_compat.py        Metadatos de onnx sobre onnxruntime
 │   │   ├── websearch.py          Serper.dev o DuckDuckGo HTML
 │   │   ├── aliases.py            Variantes de alias
 │   │   └── modules/              Cinco módulos OSINT async
-│   ├── tests/                    20 pruebas
+│   ├── tests/                    21 pruebas
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── requirements-ml.txt
@@ -164,11 +166,23 @@ uvicorn app.main:app --reload --port 8000
 - Salud: `GET /api/health`
 - Stream: `POST /api/search/stream` (`multipart/form-data`)
 
-Para la búsqueda inversa real, copia `backend/.env.example` a `backend/.env` y pega las claves gratuitas:
+Para la búsqueda inversa real, copia `backend/.env.example` a `backend/.env` y configura:
 
 ```env
-RASTRO_IMGBB_API_KEY=...   # https://api.imgbb.com/
-RASTRO_SERPAPI_KEY=...     # https://serpapi.com/manage-api-key
+RASTRO_SERPAPI_KEY=...          # https://serpapi.com/manage-api-key
+RASTRO_INSIGHTFACE_MODEL=buffalo_s
+RASTRO_INSIGHTFACE_DET_SIZE=320
+# La subida de la foto usa catbox.moe / 0x0.st: no requiere clave.
+```
+
+Dependencias nativas en Termux para el motor facial:
+
+```bash
+pkg install -y python-numpy python-onnxruntime opencv-python python-scipy \
+  python-scikit-image build-essential x11-repo
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt cython tqdm requests
+.venv/bin/pip install --no-deps --no-build-isolation insightface
 ```
 
 El frontend se abre en `http://127.0.0.1:8080` con el backend encendido; la píldora superior indica **Conectado**.
@@ -189,7 +203,7 @@ curl -N -X POST http://127.0.0.1:8000/api/search/stream \
 cd backend
 pip install -r requirements-dev.txt
 pytest
-# 20 passed
+# 21 passed
 ```
 
 **Publicación:** el repositorio está versionado con Git y se publica en GitHub. Cada push a `main` ejecuta el workflow **Build y despliegue web**: valida el frontend, genera el ZIP, publica Pages y corre las pruebas del backend. El artefacto descargable queda en la pestaña **Actions**.

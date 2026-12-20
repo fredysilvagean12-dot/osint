@@ -85,10 +85,11 @@ class Settings:
     # Proveedores opcionales.
     serpapi_key: str | None = None
     google_lens_endpoint: str = "https://serpapi.com/search.json"
-    # ImgBB aloja la imagen temporalmente para obtener una URL pública
-    # que Google Lens (SerpApi) pueda analizar.
-    imgbb_api_key: str | None = None
-    imgbb_upload_endpoint: str = "https://api.imgbb.com/1/upload"
+    # Alojamiento temporal de la imagen para obtener una URL pública que
+    # Google Lens (SerpApi) pueda analizar. catbox.moe es el principal y
+    # 0x0.st el respaldo; ninguno requiere clave.
+    catbox_upload_endpoint: str = "https://catbox.moe/user/api.php"
+    zeroxzero_upload_endpoint: str = "https://0x0.st"
     serper_api_key: str | None = None
     github_token: str | None = None
     yandex_images_api_url: str | None = None
@@ -128,8 +129,8 @@ class Settings:
             user_agent=_env_str("RASTRO_USER_AGENT") or defaults.user_agent,
             serpapi_key=_env_str("RASTRO_SERPAPI_KEY"),
             google_lens_endpoint=_env_str("RASTRO_GOOGLE_LENS_ENDPOINT") or defaults.google_lens_endpoint,
-            imgbb_api_key=_env_str("RASTRO_IMGBB_API_KEY"),
-            imgbb_upload_endpoint=_env_str("RASTRO_IMGBB_UPLOAD_ENDPOINT") or defaults.imgbb_upload_endpoint,
+            catbox_upload_endpoint=_env_str("RASTRO_CATBOX_UPLOAD_ENDPOINT") or defaults.catbox_upload_endpoint,
+            zeroxzero_upload_endpoint=_env_str("RASTRO_ZEROXZERO_UPLOAD_ENDPOINT") or defaults.zeroxzero_upload_endpoint,
             serper_api_key=_env_str("RASTRO_SERPER_API_KEY"),
             github_token=_env_str("RASTRO_GITHUB_TOKEN"),
             yandex_images_api_url=_env_str("RASTRO_YANDEX_IMAGES_API_URL"),

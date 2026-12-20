@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import sys
 import threading
 from dataclasses import dataclass
 from typing import Any
@@ -15,6 +16,23 @@ def _has_module(name: str) -> bool:
         return importlib.util.find_spec(name) is not None
     except (ImportError, ModuleNotFoundError, ValueError):
         return False
+
+
+def _ensure_onnx() -> None:
+    """Registra la capa de compatibilidad si el paquete real `onnx` no existe.
+
+    En Termux no hay paquete `onnx`; InsightFace solo lo usa para leer
+    metadatos de los modelos y `onnxruntime` puede aportarlos.
+    """
+
+    if "onnx" in sys.modules:
+        return
+    try:
+        import onnx  # noqa: F401
+    except ImportError:
+        from . import onnx_compat
+
+        sys.modules["onnx"] = onnx_compat
 
 
 @dataclass(slots=True)
@@ -152,10 +170,18 @@ class FaceEngine:
             return self._app
         with self._model_lock:
             if self._app is None:
+                _ensure_onnx()
                 from insightface.app import FaceAnalysis
 
                 app = FaceAnalysis(
                     name=self.settings.insightface_model,
+                    # Solo detección y reconocimiento: menos memoria y arranque
+                    # más rápido en el teléfono.
+                    allowed_modules=["detection", "recognition"],
+                    # Evita reescribir el grafo ONNX para fijar la resolución:
+                    # la sesión dinámica de onnxruntime basta y no necesita el
+                    # paquete `onnx` completo.
+                    static_shape_sessions=False,
                     providers=["CPUExecutionProvider"],
                 )
                 size = self.settings.insightface_det_size

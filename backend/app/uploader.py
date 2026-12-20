@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import logging
 
 import httpx
@@ -10,47 +9,104 @@ from .config import Settings
 logger = logging.getLogger(__name__)
 
 
-async def upload_image_to_imgbb(
+def _filename_for(mime: str) -> str:
+    extension = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+        "image/bmp": "bmp",
+    }.get(mime, "jpg")
+    return f"rastro.{extension}"
+
+
+async def _upload_catbox(
+    http: httpx.AsyncClient,
+    settings: Settings,
+    image: bytes,
+    filename: str,
+    mime: str,
+) -> str | None:
+    try:
+        response = await http.post(
+            settings.catbox_upload_endpoint,
+            data={"reqtype": "fileupload"},
+            files={"fileToUpload": (filename, image, mime)},
+        )
+    except httpx.HTTPError as exc:
+        logger.info("Catbox falló: %s", type(exc).__name__)
+        return None
+
+    if response.status_code != 200:
+        logger.info("Catbox respondió %s", response.status_code)
+        return None
+
+    url = response.text.strip()
+    if not url.startswith(("http://", "https://")):
+        logger.info("Catbox devolvió una respuesta inesperada")
+        return None
+    return url
+
+
+async def _upload_0x0(
+    http: httpx.AsyncClient,
+    settings: Settings,
+    image: bytes,
+    filename: str,
+    mime: str,
+) -> str | None:
+    try:
+        response = await http.post(
+            settings.zeroxzero_upload_endpoint,
+            files={"file": (filename, image, mime)},
+            headers={
+                "User-Agent": settings.user_agent,
+                "Accept": "text/plain",
+            },
+        )
+    except httpx.HTTPError as exc:
+        logger.info("0x0.st falló: %s", type(exc).__name__)
+        return None
+
+    if response.status_code != 200:
+        logger.info("0x0.st respondió %s", response.status_code)
+        return None
+
+    url = response.text.strip()
+    if not url.startswith(("http://", "https://")):
+        logger.info("0x0.st devolvió una respuesta inesperada")
+        return None
+    return url
+
+
+async def upload_image(
     http: httpx.AsyncClient,
     settings: Settings,
     image: bytes,
     *,
-    name: str = "rastro",
-) -> str | None:
-    """Sube la imagen a ImgBB y devuelve una URL pública temporal.
+    mime: str = "image/jpeg",
+) -> tuple[str | None, str | None]:
+    """Sube la imagen a un host público y devuelve ``(url, host)``.
 
-    ImgBB recibe la clave por query string y la imagen en base64 dentro del
-    campo `image`. Se reutiliza el cliente HTTP compartido, así que no hace
-    falta ninguna dependencia extra (compatible con Termux).
+    Orden de preferencia:
+    1. catbox.moe (sin clave, multipart).
+    2. 0x0.st como respaldo (sin clave, multipart).
+
+    Si ambos fallan devuelve ``(None, None)`` y la búsqueda continúa con las
+    demás fuentes. No se añaden dependencias: todo usa el cliente httpx.
     """
 
-    if not settings.imgbb_api_key or not image:
-        return None
+    if not image:
+        return None, None
 
-    payload = {
-        "image": base64.b64encode(image).decode("ascii"),
-        "name": name,
-    }
-    try:
-        response = await http.post(
-            settings.imgbb_upload_endpoint,
-            params={"key": settings.imgbb_api_key},
-            data=payload,
-        )
-    except httpx.HTTPError as exc:
-        logger.info("No se pudo subir la imagen a ImgBB: %s", type(exc).__name__)
-        return None
+    filename = _filename_for(mime)
 
-    if response.status_code != 200:
-        logger.info("ImgBB respondió %s", response.status_code)
-        return None
+    url = await _upload_catbox(http, settings, image, filename, mime)
+    if url:
+        return url, "catbox"
 
-    try:
-        data = response.json().get("data") or {}
-    except ValueError:
-        return None
+    url = await _upload_0x0(http, settings, image, filename, mime)
+    if url:
+        return url, "0x0"
 
-    url = data.get("url") or data.get("display_url")
-    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
-        return None
-    return url
+    return None, None

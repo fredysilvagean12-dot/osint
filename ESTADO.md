@@ -2,35 +2,30 @@
 
 ## Lo completado
 
-- **Claves guardadas en `backend/.env`** (no se versiona): `RASTRO_IMGBB_API_KEY` y `RASTRO_SERPAPI_KEY`.
-- **Servidores reiniciados:** backend en `http://127.0.0.1:8000` y frontend en `http://127.0.0.1:8080`. `/api/health` responde con `providers.imgbb=true` y `providers.serpapi_google_lens=true`.
-- **SerpApi verificada:** la clave es válida (plan gratuito, 250 búsquedas restantes al momento de la comprobación).
-- **ImgBB bloqueada:** `api.imgbb.com` devuelve `code 103 · You have been forbidden to use this website` con cualquier formato (base64, multipart, clave en query o cuerpo) y cualquier User-Agent desde esta red. La subida no se completa, así que Google Lens no recibe URL pública por ahora.
-
-- **Búsqueda inversa real de la foto:** el backend sube la imagen a **ImgBB** (`app/uploader.py`) para obtener una URL pública y consulta **Google Lens vía SerpApi** (`app/modules/reverse_image.py`). Los resultados llegan estructurados con enlace, título, miniatura y nivel de coincidencia.
-- **CORS habilitado** para `http://127.0.0.1:8080`, `http://127.0.0.1:8000` y `https://fredysilvagean12-dot.github.io` (además de los orígenes de desarrollo previos).
-- **API Keys desde `.env`:** `backend/.env.example` documenta `RASTRO_IMGBB_API_KEY` y `RASTRO_SERPAPI_KEY`; `backend/.env` local ya tiene los campos para pegar las claves.
-- **Frontend conectado al backend real:** comprueba `/api/health` al cargar y cada 20 s; la píldora superior muestra **Conectado** o **Modo demostración** (solo si el servidor no responde). El formulario consume el stream SSE (`session`, `module`, `face`, `result`, `complete`) y pinta progreso y resultados reales con enlace, título, miniatura, pistas y nivel de coincidencia.
-- **Campo `city`** añadido al endpoint y usado en los dorks web.
-- **Sin dependencias pesadas nuevas:** solo se usa `httpx` (ya presente); nada de TensorFlow ni dlib. La comparación facial por embeddings sigue siendo opcional (`requirements-ml.txt`) y no es necesaria para la búsqueda inversa.
-- **20 pruebas superadas** con pytest (18 anteriores + 2 de la subida a ImgBB).
-- Servidor FastAPI reiniciado en `http://127.0.0.1:8000` y frontend en `http://127.0.0.1:8080`.
+- **Subida de fotos sin ImgBB:** `backend/app/uploader.py` usa **catbox.moe** como host principal y **0x0.st** como respaldo, sin claves ni dependencias nuevas. Catbox fue probado desde la red móvil y devuelve URL pública (`https://files.catbox.moe/...`). 0x0.st tiene las subidas desactivadas temporalmente por el propio servicio, pero el fallback está implementado.
+- **InsightFace activo en Termux (Android ARM64):**
+  - Paquetes nativos: `python-numpy`, `python-onnxruntime`, `opencv-python`, `python-scipy`, `python-scikit-image`, `build-essential` (desde los repos de Termux y TUR).
+  - `insightface 2.2` instalado con `pip install --no-deps` y dependencias puras (`tqdm`, `requests`, `cython`).
+  - `onnx_compat.py`: como no hay paquete `onnx` en Termux y compilarlo tarda más de una hora, se expone su API de metadatos sobre `onnxruntime`.
+  - Modelo **`buffalo_s`** descargado en `~/.insightface/models/buffalo_s` (124 MB) y detección a `320×320` para el CPU del teléfono.
+  - Verificado con imágenes reales: Lena vs Lena = **100 %**, Lena vs Messi = **0 %**, embedding de 512 dimensiones.
+- **Prueba real completa:** búsqueda con foto → catbox → Google Lens vía SerpApi (6 coincidencias) → rostro detectado con InsightFace → **13 resultados ordenados por similitud en 10,3 s**.
+- **Servidores reiniciados:** backend en `http://127.0.0.1:8000` y frontend en `http://127.0.0.1:8080`. `/api/health` confirma `face_engine: "insightface"`, `providers.serpapi_google_lens: true` e `image_upload: true`.
+- **21 pruebas superadas** con pytest.
 
 ## Archivos modificados
 
-- `backend/app/config.py` — orígenes CORS y claves ImgBB/SerpApi.
-- `backend/app/models.py` — campo `city` en `SearchQuery`.
-- `backend/app/routes.py` — formulario `city` y proveedores en `/api/health`.
-- `backend/app/modules/reverse_image.py` — resolución de URL pública vía ImgBB antes de Google Lens.
-- `backend/app/modules/web_lookup.py` — dork con ciudad.
-- `backend/app/uploader.py` — nuevo: subida de imagen a ImgBB.
-- `backend/tests/test_uploader.py` — nuevas pruebas de la subida.
-- `backend/.env.example` y `backend/.env` — variables nuevas (el `.env` no se versiona).
-- `backend/README.md`, `README.md`, `REPORTE_PROYECTO.md` y `ESTADO.md` — documentación actualizada.
-- `index.html`, `js/app.js` y `css/styles.css` — conexión real, indicador Conectado/Demostración, render de resultados reales y estilos.
+- `backend/app/uploader.py` — catbox.moe + 0x0.st (reemplaza ImgBB).
+- `backend/app/onnx_compat.py` — nuevo: API mínima de `onnx` sobre onnxruntime.
+- `backend/app/face.py` — shim de onnx, `allowed_modules=["detection","recognition"]` y `static_shape_sessions=False`.
+- `backend/app/config.py` y `backend/app/modules/reverse_image.py` — endpoints de subida y uso del nuevo uploader.
+- `backend/app/routes.py` — `/api/health` muestra `image_upload`, `image_hosts` y el motor facial.
+- `backend/tests/test_uploader.py` — 3 pruebas de catbox, fallback y fallo total.
+- `backend/.env` (no versionado) — `RASTRO_INSIGHTFACE_MODEL=buffalo_s`, `RASTRO_INSIGHTFACE_DET_SIZE=320`, `RASTRO_SERPAPI_KEY`.
+- `backend/.env.example`, `README.md`, `backend/README.md`, `REPORTE_PROYECTO.md`, `ESTADO.md` y `requirements-ml.txt` — documentación actualizada.
 
 ## Siguiente paso exacto
 
-1. Resolver el bloqueo de ImgBB: entrar en https://api.imgbb.com/ y regenerar/comprobar la clave; si el bloqueo es por red/IP, probar otra conexión o decidir un host alternativo (por ejemplo catbox.moe o 0x0.st) para implementarlo como fallback en `backend/app/uploader.py`.
-2. Mientras tanto, Google Lens ya funciona si se envía `public_image_url` con una URL pública de la foto (campo disponible en la API, aún no en el formulario del frontend).
-3. Tras resolverlo, abrir `http://127.0.0.1:8080`, subir una foto y lanzar la búsqueda: la píldora debe decir **Conectado** y aparecerán coincidencias reales.
+1. Abrir `http://127.0.0.1:8080` en el navegador del teléfono y hacer una búsqueda con una foto real: la píldora debe decir **Conectado**.
+2. Opcional: subir a `buffalo_l` (más preciso, ~326 MB y más lento en CPU) cambiando `RASTRO_INSIGHTFACE_MODEL=buffalo_l` en `backend/.env` y reiniciando el backend.
+3. Opcional: registrar `RASTRO_SERPER_API_KEY` o `RASTRO_GITHUB_TOKEN` para mejorar la búsqueda web y los límites de GitHub.

@@ -5,33 +5,42 @@ import asyncio
 import httpx
 
 from app.config import Settings
-from app.uploader import upload_image_to_imgbb
+from app.uploader import upload_image
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\nfake-image"
 
 
-def test_upload_image_to_imgbb_returns_public_url():
-    captured: dict[str, str] = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        captured["key"] = request.url.params.get("key", "")
-        captured["body"] = request.content.decode("utf-8", "ignore")
-        return httpx.Response(200, json={"data": {"url": "https://i.ibb.co/abc/foto.png"}})
-
-    async def run() -> str | None:
+def run_upload(handler: httpx.MockTransport) -> tuple[str | None, str | None]:
+    async def run() -> tuple[str | None, str | None]:
         transport = httpx.MockTransport(handler)
         async with httpx.AsyncClient(transport=transport) as client:
-            return await upload_image_to_imgbb(client, Settings(imgbb_api_key="demo-key"), PNG_BYTES)
+            return await upload_image(client, Settings(), PNG_BYTES, mime="image/png")
 
-    url = asyncio.run(run())
-    assert url == "https://i.ibb.co/abc/foto.png"
-    assert captured["key"] == "demo-key"
-    assert "image=" in captured["body"]
+    return asyncio.run(run())
 
 
-def test_upload_image_without_key_is_skipped():
-    async def run() -> str | None:
-        async with httpx.AsyncClient() as client:
-            return await upload_image_to_imgbb(client, Settings(), PNG_BYTES)
+def test_upload_prefers_catbox():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "catbox.moe"
+        body = request.content
+        assert b"fileupload" in body
+        return httpx.Response(200, text="https://files.catbox.moe/abc.png")
 
-    assert asyncio.run(run()) is None
+    assert run_upload(handler) == ("https://files.catbox.moe/abc.png", "catbox")
+
+
+def test_upload_falls_back_to_0x0():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "catbox.moe":
+            return httpx.Response(500)
+        assert request.url.host == "0x0.st"
+        return httpx.Response(200, text="https://0x0.st/abc.png")
+
+    assert run_upload(handler) == ("https://0x0.st/abc.png", "0x0")
+
+
+def test_upload_returns_none_when_all_hosts_fail():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    assert run_upload(handler) == (None, None)

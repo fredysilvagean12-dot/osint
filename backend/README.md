@@ -10,7 +10,7 @@ Backend en **FastAPI + asyncio** que recibe una foto y pistas opcionales (nombre
 
 - Python 3.11+
 - Dependencias base: FastAPI, Uvicorn, httpx, python-multipart, dnspython, phonenumbers, python-dotenv.
-- Opcionales para comparación facial real: numpy, OpenCV, InsightFace y ONNX Runtime (`requirements-ml.txt`).
+- Para comparación facial real en Termux/Android: `pkg install python-numpy python-onnxruntime opencv-python python-scipy python-scikit-image build-essential`, luego `pip install --no-deps insightface` (+ `tqdm`, `requests`, `cython`). En Linux x86_64 existe `requirements-ml.txt` con wheels.
 
 ## 2. Instalación y ejecución
 
@@ -46,7 +46,7 @@ La primera ejecución con InsightFace descarga el modelo (`buffalo_l` por defect
 | `email` | texto | No | Correo (máx. 254). |
 | `phone` | texto | No | Teléfono, idealmente E.164 (máx. 32). |
 | `city` | texto | No | Ciudad o país (máx. 80); se usa en los dorks web. |
-| `public_image_url` | texto | No | URL pública de la imagen para Google Lens. Si falta y hay `RASTRO_IMGBB_API_KEY`, el backend sube la foto a ImgBB y obtiene una URL temporal. |
+| `public_image_url` | texto | No | URL pública de la imagen para Google Lens. Si falta, el backend sube la foto temporalmente a catbox.moe (o 0x0.st) y obtiene una URL pública. |
 
 Respuesta: `text/event-stream` (no se almacena la imagen ni los resultados).
 
@@ -103,7 +103,8 @@ backend/
 │   ├── matching.py          Compara la cara con fotos de candidatos
 │   ├── ranking.py           Puntuación, deduplicación y orden
 │   ├── images.py            Límites, sniffing y descarga anti-SSRF
-│   ├── uploader.py          Subida temporal de la foto a ImgBB
+│   ├── uploader.py          Subida temporal de la foto (catbox.moe / 0x0.st)
+│   ├── onnx_compat.py       API de metadatos de onnx sobre onnxruntime (Termux)
 │   ├── websearch.py         Serper.dev o DuckDuckGo HTML
 │   ├── aliases.py           Variantes de alias desde nombre/correo
 │   └── modules/
@@ -126,7 +127,7 @@ Los módulos implementan `BaseModule.run(SearchContext) -> ModuleOutcome` y reci
 
 | Módulo | Qué hace | Proveedores |
 | --- | --- | --- |
-| `reverse_image` | Búsqueda inversa de la foto y recolección de imágenes candidatas | ImgBB (URL temporal) + Google Lens vía SerpApi; Yandex Images (API configurable o carga directa opcional) |
+| `reverse_image` | Búsqueda inversa de la foto y recolección de imágenes candidatas | catbox.moe/0x0.st (URL temporal) + Google Lens vía SerpApi; Yandex Images (API configurable o carga directa opcional) |
 | `social` | Busca nombre/alias en redes públicas | GitHub API; dorks en LinkedIn, Instagram y X |
 | `email` | Valida sintaxis, extrae alias, comprueba MX/desechable y perfiles públicos | DNS; Gravatar; GitHub (con token) |
 | `phone` | Valida, normaliza y busca el número en fuentes públicas | phonenumbers; DuckDuckGo/Serper |
@@ -136,8 +137,8 @@ Los módulos implementan `BaseModule.run(SearchContext) -> ModuleOutcome` y reci
 
 | Variable | Uso |
 | --- | --- |
-| `RASTRO_IMGBB_API_KEY` | Sube la foto a ImgBB para obtener una URL pública temporal (necesaria para Google Lens si no envías `public_image_url`). |
 | `RASTRO_SERPAPI_KEY` | Google Lens vía SerpApi (motor `google_lens`). |
+| `RASTRO_CATBOX_UPLOAD_ENDPOINT` / `RASTRO_ZEROXZERO_UPLOAD_ENDPOINT` | Hosts de la foto (por defecto catbox.moe y 0x0.st; no requieren clave). |
 | `RASTRO_SERPER_API_KEY` | Búsqueda web en Google vía Serper.dev; si falta, se usa DuckDuckGo HTML. |
 | `RASTRO_GITHUB_TOKEN` | Eleva límites de la API de GitHub y habilita búsqueda por correo. |
 | `RASTRO_YANDEX_IMAGES_API_URL` / `RASTRO_YANDEX_API_KEY` | API de imágenes de Yandex (endpoint propio o de terceros). |
@@ -155,6 +156,8 @@ El endpoint de registros acepta una lista JSON o un objeto con `results`/`data`.
 5. Si el porcentaje supera `RASTRO_FACE_MATCH_THRESHOLD` (45 por defecto), se añade la pista `rostro`.
 
 Sin InsightFace, OpenCV aún puede detectar caras, pero no hay embedding y la similitud queda en 0; el ranking usa las pistas textuales. Sin OpenCV, el motor facial se marca como `unavailable`.
+
+En Termux/Android el motor está verificado con `buffalo_s`: el paquete `onnx` no existe en Termux, así que `app/onnx_compat.py` proporciona su API de metadatos sobre `onnxruntime`, y `FaceAnalysis` se crea con `static_shape_sessions=False` para evitar reescribir el grafo.
 
 ## 7. Ranking
 

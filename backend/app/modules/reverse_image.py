@@ -7,7 +7,7 @@ from typing import Any, Protocol
 from urllib.parse import urljoin, urlparse
 
 from ..models import Candidate, ModuleOutcome
-from ..uploader import upload_image_to_imgbb
+from ..uploader import upload_image
 from .base import BaseModule, SearchContext, dedupe_candidates
 
 logger = logging.getLogger(__name__)
@@ -62,8 +62,8 @@ class GoogleLensProvider:
 
     Requiere `RASTRO_SERPAPI_KEY` y una URL pública de la imagen: se usa la
     enviada en la petición (`public_image_url`) o la que el módulo obtiene
-    subiendo la imagen temporalmente a ImgBB (`RASTRO_IMGBB_API_KEY`), porque
-    el endpoint de Lens recibe una URL, no bytes.
+    subiendo la imagen temporalmente a catbox.moe (o 0x0.st como respaldo),
+    porque el endpoint de Lens recibe una URL, no bytes.
     """
 
     name = "google_lens"
@@ -186,20 +186,15 @@ class ReverseImageModule(BaseModule):
 
     async def run(self, context: SearchContext) -> ModuleOutcome:
         image_host: str | None = None
-        if (
-            not context.query.public_image_url
-            and context.image
-            and context.settings.imgbb_api_key
-            and not context.settings.offline
-        ):
-            public_url = await upload_image_to_imgbb(
+        if not context.query.public_image_url and context.image and not context.settings.offline:
+            public_url, image_host = await upload_image(
                 context.http,
                 context.settings,
                 context.image,
+                mime=context.image_mime or "image/jpeg",
             )
             if public_url:
                 context.query.public_image_url = public_url
-                image_host = "imgbb"
 
         outcomes = await asyncio.gather(
             *(provider.search(context) for provider in self.providers),
