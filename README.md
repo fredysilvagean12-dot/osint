@@ -6,6 +6,7 @@ Aplicación web en español para consolidar pistas de fuentes abiertas, compuest
 | --- | --- |
 | Repositorio | [github.com/fredysilvagean12-dot/osint](https://github.com/fredysilvagean12-dot/osint) |
 | Demo del frontend | [fredysilvagean12-dot.github.io/osint](https://fredysilvagean12-dot.github.io/osint/) |
+| API en Modal (por defecto) | [fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run/docs](https://fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run/docs) |
 | API local (al encender el backend) | `http://127.0.0.1:8000/docs` |
 
 > **Uso responsable:** el proyecto trabaja solo con fuentes públicas. No accede a cuentas privadas, no elude autenticaciones ni CAPTCHA y no realiza sondeos SMTP. Un porcentaje de similitud facial es una pista, nunca una prueba de identidad.
@@ -16,7 +17,7 @@ Aplicación web en español para consolidar pistas de fuentes abiertas, compuest
 
 Rastro se divide en dos piezas independientes que comparten lenguaje visual y modelo de datos:
 
-- **Frontend:** panel responsive con carga de foto, nombre/alias, pistas opcionales (correo, teléfono, ciudad/país), progreso de cinco motores, síntesis de hallazgos y tarjetas ordenadas por relevancia. Se conecta al backend local en `http://127.0.0.1:8000` cuando está encendido y solo cae a datos simulados si no responde.
+- **Frontend:** panel responsive con carga de foto, nombre/alias, pistas opcionales (correo, teléfono, ciudad/país), progreso de cinco motores, síntesis de hallazgos y tarjetas ordenadas por relevancia. Por defecto se conecta al backend desplegado en Modal (`https://fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run`); con `?rastro-api=http://127.0.0.1:8000` puede usar el backend local, y solo cae a datos simulados si ninguno responde.
 - **Backend:** API que recibe `multipart/form-data` (imagen + pistas), ejecuta los módulos con `asyncio`, compara rostros con InsightFace/OpenCV cuando están disponibles y emite por SSE los resultados finales ordenados por similitud facial y nivel de coincidencia.
 
 | Ficha técnica | Detalle |

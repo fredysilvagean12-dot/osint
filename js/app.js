@@ -5,14 +5,14 @@
      Configuración
      ========================================================= */
 
-  // Backend local de Termux. Se puede sobreescribir con
-  // <meta name="rastro-api" content="http://..."> en index.html o con
-  // `?rastro-api=http://...` en el primer parámetro de la URL.
-  // Por defecto apunta a http://127.0.0.1:8000 (respaldo local).
+  // Backend desplegado en Modal. Se puede sobreescribir con
+  // <meta name="rastro-api" content="https://..."> en index.html o con
+  // `?rastro-api=http://...` en la URL (por ejemplo para usar el backend
+  // local de Termux en http://127.0.0.1:8000).
   const API_BASE = (
     new URLSearchParams(window.location.search).get('rastro-api')
     || document.querySelector('meta[name="rastro-api"]')?.content
-    || 'http://127.0.0.1:8000'
+    || 'https://fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run'
   ).replace(/\/+$/, '');
 
   /* =========================================================
