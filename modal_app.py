@@ -24,7 +24,7 @@ app = modal.App(APP_NAME)
 
 # Imagen con las dependencias del backend (FastAPI, InsightFace, OpenCV...).
 image = (
-    modal.Image.debian_slim(python_version="3.10")
+    modal.Image.debian_slim(python_version="3.11")
     # Librerías de sistema que necesitan OpenCV, NumPy e InsightFace.
     .apt_install("build-essential", "libgl1", "libglib2.0-0")
     .pip_install_from_requirements("backend/requirements.txt")
