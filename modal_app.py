@@ -32,6 +32,9 @@ image = (
         "backend",
         remote_path=BACKEND_REMOTE_PATH,
         ignore=["__pycache__", "*.pyc", ".env", ".pytest_cache"],
+        # copy=True permite ejecutar pasos de build después de añadir los
+        # archivos locales (Modal exige que add_local_* vaya al final si no).
+        copy=True,
     )
     # Pre-descarga el modelo facial buffalo_l durante el build para que el
     # arranque en frío no tenga que bajar ~300 MB en la primera petición.
