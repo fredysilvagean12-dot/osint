@@ -1185,4 +1185,8 @@
   setAccordion(false);
   checkHealth(true);
   setInterval(() => checkHealth(true), 20000);
+  window.addEventListener('online', () => checkHealth(true));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkHealth(true);
+  });
 })();

@@ -49,6 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
+        # Permite que una página HTTPS (GitHub Pages) llame al 127.0.0.1
+        # local: Chrome exige esta cabecera en el preflight de red privada.
+        allow_private_network=True,
     )
     app.include_router(router)
 

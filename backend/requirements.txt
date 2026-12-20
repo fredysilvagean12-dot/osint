@@ -1,4 +1,6 @@
 fastapi>=0.115,<1.0
+# allow_private_network en CORSMiddleware (frontend HTTPS -> 127.0.0.1)
+starlette>=0.47
 uvicorn>=0.30,<1.0
 python-multipart>=0.0.9
 httpx>=0.27,<1.0
