@@ -5,33 +5,46 @@
 - **Backend desplegado en Modal:** `modal_app.py` sirve la app FastAPI de `backend/` con `@modal.asgi_app()` en
   `https://fredysilvagean12--osint-backend-fastapi-app.us-east.modal.run` (imagen Python 3.11 con
   `buffalo_l` pre-descargado y secretos `osint-secrets`).
-- **Diagnóstico del "0 resultados":** el motor facial y Lens sí funcionaban; lo que fallaba era la subida de la
-  imagen. Desde la IP de Modal:
-  - `catbox.moe` responde **HTTP 412** (bloquea la IP del datacenter).
-  - `0x0.st` tiene las subidas desactivadas a nivel global.
-  - `tmpfiles.org` acepta la subida, pero su enlace directo redirige a una **página HTML**, así que Google Lens
-    no recibe una imagen.
-- **Solución aplicada:**
-  - `uploader.py` prueba `catbox` → `pomf.lain.la` → `qu.ax` → `tmpfiles` → `0x0`, con timeout de 30 s por subida.
-  - Antes de usar la URL se hace una petición de verificación: solo se acepta si responde `200/206` con
-    `Content-Type: image/*`.
-  - El evento SSE de `reverse_image` ahora incluye `face_cropped` y `upload_attempts` (host y error de cada intento).
-  - `face.py` amplía el margen del recorte facial de **18 % a 42 %** (pelo y hombros, sin torso).
-- **Verificado en producción:** búsqueda con Lena → host `pomf`, rostro detectado (`insightface`), Google Lens
-  devolvió **6 resultados** ordenados (100 % de similitud) en ~15 s.
+- **Subida de imagen robusta:** `uploader.py` prueba `catbox` → `pomf.lain.la` → `qu.ax` → `tmpfiles` → `0x0`
+  y solo acepta una URL que responda `200/206` con `Content-Type: image/*`. El recorte facial usa un margen del
+  42 % (pelo y hombros) antes de enviar la imagen a Google Lens.
+- **Búsqueda progresiva en paralelo:** el orquestador (`search.py`) lanza los módulos activos como tareas
+  concurrentes y cada módulo usa `asyncio.gather` para sus consultas:
+  - Foto → búsqueda inversa con recorte facial (Lens/Yandex) y comparación de vectores con `buffalo_l`.
+  - Nombre/alias → dorks dirigidos a Instagram, TikTok, Facebook, X y LinkedIn (más GitHub), con descarga de
+    miniaturas/avatares (`og:image`) para compararlos biométricamente contra la foto subida.
+  - Correo/teléfono → verificación y búsqueda en paralelo, cruzando las coincidencias con los perfiles
+    encontrados por foto y nombre (`correlation.py` propaga pistas por perfil, handle y alias del correo).
+- **Ranking de certeza progresiva (`ranking.py`):**
+  - 1 pista → `Confianza base`; 2 pistas → `Alta certeza` (+14 puntos); 3 o más → `Máxima certeza ·
+    Identidad confirmada` (+24 puntos).
+  - Penalización de homónimos: si coincide por nombre pero la similitud facial es baja, el puntaje se
+    multiplica por 0.55 para descartar personas distintas con el mismo nombre.
+  - Deduplicación por URL canónica y orden por confianza, certeza, nivel y similitud.
+- **Interfaz:** cada tarjeta muestra las insignias de pistas, el nivel de certeza (`N pistas`) y la línea de
+  evidencia (por ejemplo `Rostro 85 % + Alias` o `3 pistas unidas`). La síntesis resume cuántos resultados
+  alcanzan alta o máxima certeza. El evento SSE `plan` indica el techo de certeza según los datos ingresados.
+- **Pruebas:** `backend/.venv/bin/python -m pytest -q` → **40 pruebas aprobadas**.
+- **Despliegue:** los dos flujos de GitHub Actions (`Build y despliegue web` y `Deploy to Modal`) terminaron en
+  verde para el commit de certeza progresiva.
 
 ## Archivos modificados
 
-- `backend/app/uploader.py` — múltiples hosts, verificación de URL de imagen y diagnóstico por intento.
-- `backend/app/config.py` — endpoints configurables de pomf, qu.ax y tmpfiles.
-- `backend/app/routes.py` — `/api/health` lista los hosts reales.
-- `backend/app/modules/reverse_image.py` — meta con `face_cropped` y `upload_attempts`.
-- `backend/app/face.py` — margen del recorte facial al 42 %.
-- `backend/tests/test_uploader.py` — pruebas de respaldos, verificación y orden de hosts.
-- `README.md`, `REPORTE_PROYECTO.md` y `ESTADO.md` — documentación.
+- `backend/app/search.py` — plan progresivo, correlación y resumen de certeza por SSE.
+- `backend/app/ranking.py` — niveles de certeza, bonos y penalización de homónimos.
+- `backend/app/correlation.py` — cruce de pistas por perfil, handle y dominio.
+- `backend/app/matching.py` — comparación facial de avatares y marca `rostro`.
+- `backend/app/modules/social.py` — dorks en 5 redes y relleno de avatares.
+- `backend/app/modules/reverse_image.py` — recorte facial antes de la búsqueda inversa.
+- `backend/app/modules/email_lookup.py`, `backend/app/modules/phone_lookup.py` — consultas en paralelo.
+- `backend/app/routes.py` — `/api/health` con niveles de certeza y umbral facial.
+- `js/app.js`, `index.html`, `css/styles.css` — evidencia y certeza en las tarjetas.
+- `backend/tests/` — pruebas de correlación, imágenes, teléfono, ranking y websearch.
+- `README.md`, `ESTADO.md` — documentación.
 
 ## Siguiente paso exacto
 
-1. Volver a probar la web (`https://fredysilvagean12-dot.github.io/osint/`) con la foto original.
-2. Si Lens sigue sin coincidencias, revisar en el evento `reverse_image` el campo `upload_attempts` y el
-   `image_host`; si hay host `ok`, el problema sería del recorte o de la propia imagen.
+1. Probar la web (`https://fredysilvagean12-dot.github.io/osint/`) contra el backend de Modal con una búsqueda
+   que agregue pistas de una en una (foto → nombre → correo/teléfono) y comprobar que el nivel de certeza sube.
+2. Si un resultado esperado no aparece, revisar el evento SSE `cross` (pistas cruzadas) y la línea de evidencia
+   de la tarjeta para ver qué pista no coincidió.
