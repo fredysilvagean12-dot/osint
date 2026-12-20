@@ -73,6 +73,11 @@ class MatchResult(BaseModel):
     match_level: MatchLevel
     matched_clues: list[str] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # Índice de certeza progresivo: sube al cruzar más pistas.
+    certainty_level: str = Field("base", description="base | alta | maxima")
+    certainty_label: str = Field("Confianza base")
+    evidence_count: int = Field(0, ge=0, description="Pistas distintas que coinciden.")
+    evidence: list[str] = Field(default_factory=list, description="Pistas cruzadas en este resultado.")
 
 
 class ModuleStatusEvent(BaseModel):

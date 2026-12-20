@@ -53,6 +53,12 @@ def analyze_phone(raw: str, region: str = "PE") -> dict[str, object]:
 
     valid = phonenumbers.is_valid_number(number)
     line_type = phonenumbers.number_type(number)
+    try:
+        from phonenumbers import carrier
+
+        carrier_name = carrier.name_for_number(number, "es") or None
+    except Exception:
+        carrier_name = None
     return {
         "valid": valid,
         "possible": phonenumbers.is_possible_number(number),
@@ -60,7 +66,7 @@ def analyze_phone(raw: str, region: str = "PE") -> dict[str, object]:
         "national": phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.NATIONAL),
         "international": phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.INTERNATIONAL),
         "region": phonenumbers.region_code_for_number(number),
-        "carrier": phonenumbers.carrier.name_for_number(number, "es") or None,
+        "carrier": carrier_name,
         "line_type": _LINE_TYPES.get(line_type, "desconocido"),
         "library": "phonenumbers",
     }

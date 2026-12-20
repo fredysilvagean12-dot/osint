@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from app.models import MatchLevel, MatchResult
 from app.ranking import (
+    certainty_for,
     clue_confidence,
     combined_confidence,
     cosine_to_percent,
     dedupe_and_rank,
     level_for,
+    progressive_confidence,
 )
 
 
@@ -53,7 +55,7 @@ def test_combined_confidence_prioriza_rostro_con_pocas_pistas():
     assert combined_confidence(None, {"correo", "alias"}) == 62.0
 
 
-def test_dedupe_merges_clues_and_sorts_by_similarity():
+def test_dedupe_merges_clues_and_prioriza_certeza():
     first = make_result(
         id="a",
         url="https://example.com/perfil?utm_source=x",
@@ -81,11 +83,39 @@ def test_dedupe_merges_clues_and_sorts_by_similarity():
 
     ranked = dedupe_and_rank([first, second, third])
 
-    assert [item.id for item in ranked] == ["c", "a"]
-    merged = ranked[1]
+    # "a" cruza nombre + correo (2 pistas) y supera a "c", que solo tiene rostro.
+    assert [item.id for item in ranked] == ["a", "c"]
+    merged = ranked[0]
     assert merged.similarity == 70.0
     assert set(merged.matched_clues) == {"nombre", "correo"}
-    assert merged.confidence == 70.8
+    # Similaridad 70 también cuenta como evidencia de rostro: 3 familias.
+    assert merged.certainty_level == "maxima"
+    assert merged.evidence_count == 3
+    assert merged.confidence == 94.8
+
+
+def test_certainty_index_sube_con_cada_pista_cruzada():
+    assert certainty_for({"nombre"}) == ("base", 1)
+    assert certainty_for({"rostro", "nombre"}) == ("alta", 2)
+    assert certainty_for({"rostro", "nombre", "correo"}) == ("maxima", 3)
+    assert certainty_for({"rostro", "nombre", "correo", "telefono"}) == ("maxima", 4)
+    # La similitud facial alta también cuenta como pista de rostro.
+    assert certainty_for(set(), similarity=90.0) == ("base", 1)
+
+
+def test_progressive_confidence_bonifica_cruces_y_penaliza_homonimos():
+    base, level_base, _ = progressive_confidence(90.0, {"rostro"})
+    two, level_two, _ = progressive_confidence(90.0, {"rostro", "nombre"})
+    three, level_three, _ = progressive_confidence(90.0, {"rostro", "nombre", "correo"})
+
+    assert level_base == "base"
+    assert level_two == "alta"
+    assert level_three == "maxima"
+    assert base < two <= three <= 100
+
+    homonym, _, _ = progressive_confidence(10.0, {"nombre"}, face_compared=True)
+    plain, _, _ = progressive_confidence(10.0, {"nombre"})
+    assert homonym < plain
 
 
 def test_dedupe_filters_low_confidence():

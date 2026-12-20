@@ -85,18 +85,19 @@ osint/
 │   │   ├── search.py              Orquestador asyncio + emisión SSE
 │   │   ├── face.py                InsightFace/OpenCV, embeddings y comparación
 │   │   ├── matching.py            Enriquecimiento de candidatos con similitud
-│   │   ├── ranking.py             Confianza, niveles, deduplicación y orden
+│   │   ├── ranking.py             Certeza progresiva, confianza, deduplicación y orden
+│   │   ├── correlation.py         Cruce de pistas por perfil, handle y dominio
 │   │   ├── images.py              Sniffing, límites y descarga anti-SSRF
-│   │   ├── websearch.py           Serper.dev o DuckDuckGo HTML
+│   │   ├── websearch.py           Serper.dev, DuckDuckGo HTML y SerpApi dirigido
 │   │   ├── aliases.py             Variantes de alias desde nombre y correo
 │   │   └── modules/
 │   │       ├── base.py            Contexto compartido y contrato de módulos
 │   │       ├── reverse_image.py   Google Lens (SerpApi) y Yandex Images
-│   │       ├── social.py          GitHub API + dorks en redes sociales
+│   │       ├── social.py          GitHub API + dorks en 5 redes con miniaturas
 │   │       ├── email_lookup.py    Sintaxis, MX, desechables y Gravatar
 │   │       ├── phone_lookup.py    phonenumbers + búsqueda pública
 │   │       └── web_lookup.py      Dorks abiertos + registros públicos
-│   ├── tests/                     21 pruebas: ranking, alias, API, SSE, matching...
+│   ├── tests/                     40 pruebas: ranking, certeza, correlación, alias, API, SSE...
 │   ├── requirements.txt           Dependencias base
 │   ├── requirements-dev.txt       Base + pytest
 │   ├── requirements-ml.txt        Base + OpenCV/InsightFace/ONNX Runtime
@@ -136,7 +137,7 @@ osint/
 ## 5. Frontend en detalle
 
 - **Columna izquierda (40 %):** zona de carga con arrastre y vista previa, campo de nombre/alias, acordeón "Más pistas" (correo, teléfono, ciudad/país), botón **Iniciar Búsqueda** y panel de progreso de cinco motores.
-- **Columna derecha (60 %):** bloque **Síntesis de Hallazgos** (mejor coincidencia, fuentes, pistas usadas) y lista de tarjetas con avatar, plataforma, enlace directo, anillo de similitud e insignias verdes.
+- **Columna derecha (60 %):** bloque **Síntesis de Hallazgos** (mejor coincidencia, fuentes, pistas usadas y nivel de certeza) y lista de tarjetas con avatar, plataforma, enlace directo, anillo de similitud, insignias verdes y la línea de evidencia (`Rostro 84 % + Alias`, `3 pistas unidas`).
 - **Responsive:** dos columnas en escritorio; una sola columna en móvil, con el formulario primero y los resultados después.
 - **Accesibilidad:** etiquetas asociadas, `aria-expanded`, `role="progressbar"`, región de estado `aria-live`, `inert` en el acordeón cerrado, foco visible y respeto por movimiento reducido.
 - **Sin dependencias de ejecución:** se abre directamente con un servidor estático.
@@ -174,11 +175,17 @@ También existe `GET /api/health` para comprobar el estado, el motor facial disp
 event: session
 data: {"id":"...","modules":[...],"input":{"has_image":true,"has_name":true,...}}
 
+event: plan
+data: {"clues":[{"id":"foto","active":true,"engine":"buffalo_l"},...],"active_clues":["foto","nombre"],"max_certainty":"alta","max_certainty_label":"Alta certeza"}
+
 event: module
 data: {"id":"reverse_image","label":"Búsqueda inversa de imagen","status":"running"}
 
 event: module
 data: {"id":"email","status":"done","count":1,"meta":{"syntax":true,"mx_found":true,...}}
+
+event: cross
+data: {"candidates":9,"with_two_or_more_clues":4,"clues":["correo","imagen","nombre","rostro"]}
 
 event: face
 data: {"engine":"insightface","detected":true,"comparable":true,"faces_detected":1,"det_score":0.92}
@@ -187,25 +194,25 @@ event: phase
 data: {"id":"matching","label":"Comparando rostros y ordenando","status":"running"}
 
 event: result
-data: {"platform":"LinkedIn","similarity":96.0,"confidence":93.2,"match_level":"muy_alta","matched_clues":["nombre","rostro","web"],...}
+data: {"platform":"LinkedIn","similarity":96.0,"confidence":100.0,"match_level":"muy_alta","certainty_level":"alta","certainty_label":"Alta certeza","evidence_count":2,"evidence":["nombre","rostro"],"matched_clues":["nombre","rostro","web"],...}
 
 event: complete
-data: {"total":8,"elapsed_ms":3410,"sorted_by":["similarity","match_level"]}
+data: {"total":8,"elapsed_ms":3410,"sorted_by":["certainty","confidence","similarity"],"certainty":{"base":5,"alta":2,"maxima":1}}
 ```
 
-Los módulos que fallan emiten `status: "error"` sin bloquear a los demás.
+El evento `plan` muestra hasta qué nivel de certeza puede llegar la búsqueda con las pistas ingresadas; `cross` resume el cruce previo a la comparación facial.
 
 ### 6.3 Módulos async
 
 | Módulo | Función | Fuentes |
 | --- | --- | --- |
 | `reverse_image` | Búsqueda inversa y recolección de imágenes candidatas | Google Lens vía SerpApi; Yandex Images |
-| `social` | Nombre/alias en redes públicas | GitHub API; dorks en LinkedIn, Instagram y X |
+| `social` | Nombre/alias en redes públicas | GitHub API; dorks dirigidos en Instagram, TikTok, Facebook, X y LinkedIn (SerpApi con miniaturas si hay clave) |
 | `email` | Validación, alias, MX, desechables y perfiles | DNS, Gravatar, GitHub |
 | `phone` | Validación y búsqueda pública | phonenumbers; DuckDuckGo/Serper |
 | `web` | Dorks abiertos y registros públicos | DuckDuckGo HTML/Serper; endpoint JSON de registros |
 
-Se ejecutan simultáneamente con asyncio y un timeout configurable por módulo (`RASTRO_MODULE_TIMEOUT`, 35 s por defecto).
+Se ejecutan simultáneamente con asyncio y un timeout configurable por módulo (`RASTRO_MODULE_TIMEOUT`, 35 s por defecto). Solo se lanzan los módulos cuya pista existe; después, `correlation.py` cruza las pistas entre candidatos del mismo perfil (host + handle) y del mismo alias entre plataformas.
 
 ### 6.4 Pipeline facial
 
@@ -217,13 +224,18 @@ Se ejecutan simultáneamente con asyncio y un timeout configurable por módulo (
 
 En Termux/Android el motor corre con `pkg install python-numpy python-onnxruntime opencv-python` + `insightface`. Como no existe paquete `onnx`, `app/onnx_compat.py` aporta su API de metadatos sobre onnxruntime. Verificado en el dispositivo: misma foto = 100 %, personas distintas = 0 %. Sin InsightFace, OpenCV todavía puede detectar caras, pero no hay comparación; sin OpenCV, el motor facial se marca como no disponible y el resto de la búsqueda continúa.
 
-### 6.5 Ranking
+### 6.5 Ranking y certeza progresiva
 
-- `similarity`: similitud facial 0–100.
-- `confidence`: `0.8 * similitud + 0.2 * confianza de pistas` cuando hay rostro; solo pistas cuando no.
+- `similarity`: similitud facial 0–100 calculada con `buffalo_l`.
+- `confidence`: `0.8 * similitud + 0.2 * confianza de pistas` cuando hay rostro; solo pistas cuando no. Sobre esa base se suma la bonificación de certeza.
 - `match_level`: `muy_alta` (≥85), `alta` (≥70), `media` (≥50), `baja`.
-- Orden: similitud descendente → nivel → cantidad de pistas → confianza.
-- Deduplicación por URL canónica, fusionando pistas de duplicados.
+- **Índice de certeza** (`certainty_level`, `certainty_label`, `evidence_count`, `evidence`):
+  - 1 pista (rostro o texto): `base` · Confianza base · bonificación 0.
+  - 2 pistas cruzadas (p. ej. rostro `buffalo_l` + nombre/alias en título, URL o handle): `alta` · Alta certeza · +14.
+  - 3 o más pistas cruzadas (rostro + nombre + correo/teléfono): `maxima` · Máxima certeza / Identidad confirmada · +24.
+- **Filtro de homónimos:** si el perfil coincide por nombre pero la imagen comparada tiene similitud facial por debajo de `RASTRO_FACE_MATCH_THRESHOLD`, la confianza se multiplica por 0.55 y la pista `rostro` no se agrega; así el homónimo baja de prioridad.
+- Orden: confianza descendente → nivel de certeza → nivel de coincidencia → similitud.
+- Deduplicación por URL canónica, fusionando pistas de duplicados y conservando la mejor evidencia.
 
 ### 6.6 Configuración local
 
@@ -315,14 +327,15 @@ Backend:
 ```bash
 cd /data/data/com.termux/files/home/osint/backend
 .venv/bin/python -m pytest -q
-# 18 passed
+# 40 passed
 ```
 
 Cobertura de las pruebas:
 
-- Ranking, niveles de coincidencia y deduplicación de URLs.
+- Ranking, niveles de coincidencia, certeza progresiva, bonificaciones, penalización de homónimos y deduplicación de URLs.
+- Correlación de pistas por perfil, handle y alias entre plataformas.
 - Extracción de alias desde nombre y correo.
-- Parser de resultados de DuckDuckGo.
+- Parser de resultados de DuckDuckGo y SerpApi dirigido con miniaturas.
 - Parseo de Google Lens/Yandex.
 - Matching facial con dobles y fusión de pistas.
 - Flujo SSE completo de la API, validación de imagen y errores HTTP.
@@ -368,9 +381,9 @@ Esta entrega es una aplicación web, no una app Android nativa, por lo que el pi
 
 ## 12. Estado actual
 
-- Frontend completo, publicado y conectado al backend local por SSE.
-- Backend completo, con 21 pruebas superadas y CI en verde.
+- Frontend completo, publicado y conectado al backend desplegado en Modal por SSE.
+- Backend completo, con 40 pruebas superadas.
 - Búsqueda inversa real con subida temporal + Google Lens (SerpApi), probada de extremo a extremo.
-- InsightFace activo en Termux con `buffalo_s` (detección 320 px) y comparación facial real: misma foto 100 %, personas distintas 0 %.
-- Servidores locales encendidos en `http://127.0.0.1:8000` y `http://127.0.0.1:8080`.
-- Pendiente opcional: instalar `buffalo_l` para más precisión, configurar `RASTRO_SERPER_API_KEY`/`RASTRO_GITHUB_TOKEN` y conectar más fuentes de registros públicos.
+- InsightFace activo con `buffalo_l` en Modal (y `buffalo_s` en Termux local): misma foto 100 %, personas distintas 0 %.
+- Índice de certeza progresivo visible en la síntesis y en cada tarjeta: sube de base → alta → máxima al cruzar foto, nombre/alias, correo y teléfono.
+- Pendiente opcional: configurar `RASTRO_SERPER_API_KEY`/`RASTRO_GITHUB_TOKEN` y conectar más fuentes de registros públicos.

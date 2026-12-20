@@ -34,6 +34,10 @@ async def health(request: Request) -> dict:
             "serper": bool(settings.serper_api_key),
             "github": bool(settings.github_token),
         },
+        "certainty": {
+            "levels": ["base", "alta", "maxima"],
+            "face_threshold": settings.face_match_threshold,
+        },
     }
 
 

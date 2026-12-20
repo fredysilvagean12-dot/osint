@@ -19,6 +19,7 @@ class WebHit:
     url: str
     snippet: str = ""
     engine: str = "duckduckgo"
+    thumbnail: str | None = None
 
 
 def _squash(parts: list[str]) -> str:
@@ -133,6 +134,57 @@ class WebSearchService:
             except (httpx.HTTPError, asyncio.TimeoutError, ValueError):
                 logger.info("Búsqueda web sin resultados para %r", query)
                 return []
+
+    async def search_serpapi(self, query: str, limit: int | None = None) -> list[WebHit]:
+        """Búsqueda dirigida en Google vía SerpApi (incluye miniaturas).
+
+        Se usa para dorks de redes sociales cuando hay ``RASTRO_SERPAPI_KEY``.
+        Sin clave (o si SerpApi falla) devuelve ``[]`` y el módulo cae a la
+        búsqueda web normal.
+        """
+
+        if self.settings.offline or not self.settings.serpapi_key or not query.strip():
+            return []
+        limit = limit or self.settings.web_results_per_query
+
+        async with self._semaphore:
+            try:
+                response = await self.http.get(
+                    "https://serpapi.com/search.json",
+                    params={
+                        "engine": "google",
+                        "q": query,
+                        "num": limit,
+                        "api_key": self.settings.serpapi_key,
+                    },
+                )
+            except (httpx.HTTPError, asyncio.TimeoutError):
+                logger.info("SerpApi sin respuesta para %r", query)
+                return []
+
+        if response.status_code != 200:
+            return []
+        try:
+            payload = response.json()
+        except ValueError:
+            return []
+        if payload.get("error"):
+            logger.info("SerpApi devolvió error para %r: %s", query, payload["error"])
+            return []
+
+        hits: list[WebHit] = []
+        for item in (payload.get("organic_results") or [])[:limit]:
+            link = item.get("link")
+            if not link:
+                continue
+            hits.append(WebHit(
+                title=item.get("title") or "",
+                url=link,
+                snippet=item.get("snippet") or "",
+                engine="serpapi",
+                thumbnail=item.get("thumbnail"),
+            ))
+        return hits
 
     async def search_many(self, queries: list[str], limit: int | None = None) -> list[WebHit]:
         if not queries:

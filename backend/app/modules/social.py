@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from urllib.parse import urljoin
 
 from ..aliases import alias_variants
+from ..images import extract_og_image, fetch_public_html
 from ..models import Candidate, ModuleOutcome
 from .base import BaseModule, SearchContext, dedupe_candidates
 
 logger = logging.getLogger(__name__)
 
 SOCIAL_SITES: list[tuple[str, str]] = [
-    ("LinkedIn", "linkedin.com"),
     ("Instagram", "instagram.com"),
-    ("X", "x.com"),
+    ("TikTok", "tiktok.com"),
     ("Facebook", "facebook.com"),
+    ("X", "x.com"),
+    ("LinkedIn", "linkedin.com"),
 ]
 
 
@@ -31,13 +34,10 @@ class SocialNameModule(BaseModule):
 
         if query.name:
             tasks.append(self._github(context, query.name))
-            for platform, domain in SOCIAL_SITES[:3]:
-                tasks.append(self._dork(
-                    context,
-                    platform,
-                    f'"{query.name}" site:{domain}',
-                    {"nombre"},
-                ))
+            # Dorks dirigidos a cada red en paralelo; con SerpApi se obtienen
+            # además miniaturas/avatares comparables biométricamente.
+            for platform, domain in SOCIAL_SITES:
+                tasks.append(self._site_search(context, platform, query.name, domain))
 
         if query.email and aliases:
             alias = aliases[0]
@@ -56,9 +56,18 @@ class SocialNameModule(BaseModule):
                 continue
             candidates.extend(outcome)
 
+        # Miniaturas/avatares para comparar biométricamente: si el buscador no
+        # dio una, se lee og:image de la página del perfil (máximo 4 en paralelo).
+        await self._fill_avatars(context, candidates)
+
         return ModuleOutcome(
-            candidates=dedupe_candidates(candidates)[:10],
-            meta={"aliases": aliases[:6], "queries": len(tasks), "providers": ["github", "duckduckgo/serper"]},
+            candidates=dedupe_candidates(candidates)[:14],
+            meta={
+                "aliases": aliases[:6],
+                "queries": len(tasks),
+                "providers": ["github", "serpapi/google" if context.settings.serpapi_key else "duckduckgo/serper"],
+                "sites": [domain for _, domain in SOCIAL_SITES],
+            },
         )
 
     async def _github(self, context: SearchContext, name: str) -> list[Candidate]:
@@ -94,6 +103,52 @@ class SocialNameModule(BaseModule):
                 metadata={"provider": "github", "account_type": item.get("type", "User")},
             ))
         return candidates
+
+    async def _fill_avatars(self, context: SearchContext, candidates: list[Candidate]) -> None:
+        pending = [candidate for candidate in candidates if not candidate.image_url][:4]
+
+        async def fill(candidate: Candidate) -> None:
+            html = await fetch_public_html(
+                context.http,
+                candidate.url,
+                max_bytes=262_144,
+                user_agent=context.settings.user_agent,
+            )
+            if not html:
+                return
+            image = extract_og_image(html)
+            if image:
+                candidate.image_url = urljoin(candidate.url, image)
+                candidate.metadata["avatar_source"] = "og:image"
+
+        await asyncio.gather(*(fill(candidate) for candidate in pending), return_exceptions=True)
+
+    async def _site_search(
+        self,
+        context: SearchContext,
+        platform: str,
+        name: str,
+        domain: str,
+    ) -> list[Candidate]:
+        query = f'"{name}" site:{domain}'
+        if context.settings.serpapi_key:
+            hits = await context.web.search_serpapi(query, limit=2)
+        else:
+            hits = await context.web.search(query, limit=2)
+
+        return [
+            Candidate(
+                source=self.id,
+                platform=platform,
+                title=hit.title,
+                url=hit.url,
+                snippet=hit.snippet,
+                image_url=hit.thumbnail,
+                matched_clues={"nombre"},
+                metadata={"query": query, "engine": hit.engine, "provider": f"{platform.lower()}_search"},
+            )
+            for hit in hits
+        ]
 
     async def _dork(
         self,

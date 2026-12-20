@@ -548,6 +548,19 @@
       return;
     }
 
+    if (type === 'plan') {
+      const active = (data.clues || []).filter((clue) => clue.active).map((clue) => clue.label);
+      els.progressSub.textContent = active.length
+        ? `${active.join(' + ')} · hasta ${data.max_certainty_label || 'confianza base'}`
+        : 'Sin pistas activas';
+      return;
+    }
+
+    if (type === 'cross') {
+      els.progressSub.textContent = `${data.with_two_or_more_clues || 0} resultados con 2 o más pistas cruzadas`;
+      return;
+    }
+
     if (type === 'module') {
       const engine = state.engines.get(data.id);
       if (!engine) return;
@@ -566,7 +579,7 @@
       if (!engine) return;
       let label;
       if (data.comparable) label = `Motor ${data.engine}`;
-      else if (data.engine === 'unavailable') label = 'Sin ML en Termux';
+      else if (data.engine === 'unavailable') label = 'Sin motor facial';
       else if (data.detected) label = `${data.engine} · rostro`;
       else label = `${data.engine} · sin rostro`;
       finishEngine(engine, 'done', label);
@@ -686,12 +699,43 @@
     };
   }
 
+  const CERTAINTY_SHORT = {
+    base: 'Confianza base',
+    alta: 'Alta certeza',
+    maxima: 'Máxima certeza',
+  };
+
+  const EVIDENCE_LABELS = {
+    nombre: 'Nombre',
+    alias: 'Alias',
+    correo: 'Correo',
+    telefono: 'Teléfono',
+    ciudad: 'Ciudad',
+    web: 'Web',
+    registro: 'Registro',
+  };
+
+  function evidenceSummary(result) {
+    const parts = [];
+    if (result.similarity > 0) parts.push(`Rostro ${Math.round(result.similarity)}%`);
+    for (const clue of result.evidence) {
+      if (clue === 'rostro' || clue === 'imagen') continue;
+      if (EVIDENCE_LABELS[clue] && !parts.includes(EVIDENCE_LABELS[clue])) {
+        parts.push(EVIDENCE_LABELS[clue]);
+      }
+    }
+    return parts.length ? parts.join(' + ') : 'Sin cruce de pistas';
+  }
+
   function normalizeServerResult(result) {
     const platform = platformFromResult(result);
     const similarity = Number(result.similarity) || 0;
     const confidence = Number(result.confidence) || 0;
     const rawClues = Array.isArray(result.matched_clues) ? result.matched_clues : [];
     const matched = [...new Set(rawClues.map((clue) => CLUE_TO_BADGE[clue] || clue))];
+    const evidence = Array.isArray(result.evidence) && result.evidence.length ? result.evidence : rawClues;
+    const certaintyLevel = result.certainty_level || 'base';
+    const evidenceCount = Number(result.evidence_count) || 0;
     const [av1, av2] = paletteFor(result.title || platform.name);
 
     return {
@@ -701,6 +745,12 @@
       similarity,
       confidence,
       matchLevel: result.match_level,
+      certaintyLevel,
+      certaintyLabel: result.certainty_label || CERTAINTY_SHORT[certaintyLevel] || 'Confianza base',
+      certaintyShort: CERTAINTY_SHORT[certaintyLevel] || 'Confianza base',
+      evidenceCount,
+      evidence,
+      evidenceText: evidenceSummary({ similarity, evidence }),
       person: result.title || platform.name,
       title: result.title || 'Coincidencia visual',
       href: result.url,
@@ -953,6 +1003,9 @@
     const nameMatches = results.filter((result) => result.matched.includes('name')).length;
     const emailMatches = results.filter((result) => result.matched.includes('email')).length;
     const cityMatches = results.filter((result) => result.matched.includes('city')).length;
+    const maxCertainty = results.filter((result) => result.certaintyLevel === 'maxima').length;
+    const highCertainty = results.filter((result) => result.certaintyLevel === 'alta').length;
+    const bestEvidence = Number(best.evidenceCount) || 0;
 
     const sentences = [];
     sentences.push(clues.photo && hasFaceScore
@@ -962,6 +1015,11 @@
     if (clues.name && nameMatches) sentences.push(`${nameMatches} resultados comparten el nombre ingresado.`);
     if (clues.email && emailMatches) sentences.push(`${emailMatches} exponen el correo en fuentes públicas.`);
     if (clues.city && cityMatches) sentences.push(`${cityMatches} coinciden con la ubicación indicada.`);
+    if (maxCertainty) {
+      sentences.push(`${maxCertainty} alcanzan <strong>máxima certeza</strong> al cruzar tres o más pistas.`);
+    } else if (highCertainty) {
+      sentences.push(`${highCertainty} cruzan dos pistas (alta certeza).`);
+    }
 
     const chips = [];
     if (clues.photo) chips.push('Foto');
@@ -993,11 +1051,13 @@
       <div class="synthesis-stats">
         <div class="stat"><strong>${results.length}</strong><span>Coincidencias</span></div>
         <div class="stat"><strong>${best.score}%</strong><span>${scoreLabel}</span></div>
+        <div class="stat"><strong>${bestEvidence}</strong><span>Pistas del mejor</span></div>
         <div class="stat"><strong>${sources}</strong><span>Fuentes</span></div>
       </div>
       <div class="synthesis-clues">
         <span class="clues-label">Pistas usadas</span>
         ${chips.map((chip) => `<span class="clue-chip">${chip}</span>`).join('')}
+        ${best.certaintyLabel ? `<span class="clue-chip clue-chip--certainty">${escapeHTML(best.certaintyLabel)}</span>` : ''}
       </div>`;
   }
 
@@ -1049,9 +1109,20 @@
       ? `<span class="badge badge--level">${MATCH_LEVEL_LABELS[result.matchLevel] || escapeHTML(result.matchLevel)}</span>`
       : '';
 
-    const badges = result.matched.map((clue) => (
-      `<span class="badge">${icon('check')}${badgeLabel(clue, platform)}</span>`
-    )).join('') + level;
+    const badges = result.matched.map((clue) => {
+      const label = clue === 'photo' && result.similarity > 0
+        ? `Rostro ${Math.round(result.similarity)}%`
+        : badgeLabel(clue, platform);
+      return `<span class="badge">${icon('check')}${escapeHTML(label)}</span>`;
+    }).join('') + level;
+
+    const certainty = result.certaintyLevel
+      ? `<span class="badge badge--certainty badge--certainty-${escapeHTML(result.certaintyLevel)}">${icon('check')}${escapeHTML(result.certaintyShort)}${result.evidenceCount >= 2 ? ` · ${result.evidenceCount} pistas` : ''}</span>`
+      : '';
+
+    const evidenceLine = result.evidenceCount >= 2
+      ? `<p class="evidence-line"><span class="evidence-count">${result.evidenceCount} pistas unidas</span>${escapeHTML(result.evidenceText)}</p>`
+      : '';
 
     const avatar = result.imageUrl
       ? `<img src="${escapeHTML(result.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
@@ -1078,7 +1149,8 @@
             ${escapeHTML(platform.domain)} ${icon('arrow-up-right')}<span class="sr-only"> (se abre en una pestaña nueva)</span>
           </a>
           ${snippet}
-          <div class="badges">${badges}</div>
+          <div class="badges">${certainty}${badges}</div>
+          ${evidenceLine}
         </div>
         <div class="result-score" role="img" aria-label="${scoreLabel} ${result.score} por ciento">
           <div class="score-ring" style="--score:${result.score}"><span>${result.score}%</span></div>

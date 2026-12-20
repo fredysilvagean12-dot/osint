@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 from .config import Settings
+from .correlation import correlate_candidates
 from .face import FaceEngine, FaceSignature
 from .matching import FaceMatcher
 from .models import Candidate
@@ -19,7 +20,14 @@ from .modules.phone_lookup import PhoneLookupModule
 from .modules.reverse_image import ReverseImageModule
 from .modules.social import SocialNameModule
 from .modules.web_lookup import WebDorkModule
-from .ranking import dedupe_and_rank
+from .ranking import (
+    CERTAINTY_BASE,
+    CERTAINTY_HIGH,
+    CERTAINTY_LABELS,
+    CERTAINTY_MAX,
+    dedupe_and_rank,
+    evidence_families,
+)
 from .websearch import WebSearchService
 
 logger = logging.getLogger(__name__)
@@ -38,6 +46,40 @@ def build_modules() -> list[BaseModule]:
 def sse_event(event: str, payload: dict) -> str:
     data = json.dumps(payload, ensure_ascii=False, default=str)
     return f"event: {event}\ndata: {data}\n\n"
+
+
+def module_applies(module: BaseModule, context: SearchContext) -> bool:
+    """Cada módulo corre solo si el usuario aportó su pista."""
+
+    query = context.query
+    if module.id == "reverse_image":
+        return bool(context.image)
+    if module.id == "social":
+        return bool(query.name or query.email)
+    if module.id == "email":
+        return bool(query.email)
+    if module.id == "phone":
+        return bool(query.phone)
+    if module.id == "web":
+        return bool(query.name or query.email or query.phone or query.city)
+    return True
+
+
+def certainty_ceiling(context: SearchContext) -> str:
+    families = 0
+    if context.image:
+        families += 1
+    if context.query.name:
+        families += 1
+    if context.query.email:
+        families += 1
+    if context.query.phone:
+        families += 1
+    if families >= 3:
+        return CERTAINTY_MAX
+    if families == 2:
+        return CERTAINTY_HIGH
+    return CERTAINTY_BASE
 
 
 class SearchOrchestrator:
@@ -64,15 +106,40 @@ class SearchOrchestrator:
         started = time.perf_counter()
         session_id = uuid.uuid4().hex[:12]
 
+        active_modules = [module for module in self.modules if module_applies(module, context)]
+        ceiling = certainty_ceiling(context)
+
         yield sse_event("session", {
             "id": session_id,
-            "modules": [{"id": module.id, "label": module.label} for module in self.modules],
+            "modules": [{"id": module.id, "label": module.label} for module in active_modules],
             "input": {
-                "has_image": True,
+                "has_image": bool(context.image),
                 "has_name": bool(context.query.name),
                 "has_email": bool(context.query.email),
                 "has_phone": bool(context.query.phone),
+                "has_city": bool(context.query.city),
             },
+        })
+
+        # Plan progresivo: qué corre con cada pista y hasta dónde puede llegar
+        # la certeza con lo ingresado.
+        yield sse_event("plan", {
+            "clues": [
+                {"id": "foto", "label": "Foto + rostro", "active": bool(context.image), "engine": "buffalo_l"},
+                {"id": "nombre", "label": "Nombre / alias", "active": bool(context.query.name)},
+                {"id": "correo", "label": "Correo", "active": bool(context.query.email)},
+                {"id": "telefono", "label": "Teléfono", "active": bool(context.query.phone)},
+            ],
+            "active_clues": [
+                clue for clue, active in (
+                    ("foto", bool(context.image)),
+                    ("nombre", bool(context.query.name)),
+                    ("correo", bool(context.query.email)),
+                    ("telefono", bool(context.query.phone)),
+                ) if active
+            ],
+            "max_certainty": ceiling,
+            "max_certainty_label": CERTAINTY_LABELS[ceiling],
         })
 
         queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue()
@@ -120,7 +187,9 @@ class SearchOrchestrator:
             finally:
                 queue.put_nowait(("worker_done", {}))
 
-        tasks = [asyncio.create_task(worker(module)) for module in self.modules]
+        # asyncio.gather implícito: cada módulo es una tarea concurrente y los
+        # módulos, a su vez, lanzan sus consultas con gather.
+        tasks = [asyncio.create_task(worker(module)) for module in active_modules]
         face_task = asyncio.create_task(self.face_engine.extract(context.image))
 
         try:
@@ -136,6 +205,21 @@ class SearchOrchestrator:
                     pending -= 1
                     continue
                 yield sse_event(kind, payload)
+
+            yield sse_event("phase", {
+                "id": "correlating",
+                "label": "Cruzando pistas entre fuentes",
+                "status": "running",
+            })
+            correlate_candidates(candidates, context.query)
+            yield sse_event("cross", {
+                "candidates": len(candidates),
+                "with_two_or_more_clues": sum(
+                    1 for candidate in candidates
+                    if len(evidence_families(candidate.matched_clues)) >= 2
+                ),
+                "clues": sorted({clue for candidate in candidates for clue in candidate.matched_clues}),
+            })
 
             try:
                 signature = await asyncio.wait_for(face_task, timeout=self.settings.face_timeout)
@@ -163,15 +247,25 @@ class SearchOrchestrator:
                 logger.exception("Falló la comparación de rostros")
                 enriched = []
 
-            ranked = dedupe_and_rank(enriched, min_confidence=self.settings.min_confidence)
+            ranked = dedupe_and_rank(
+                enriched,
+                min_confidence=self.settings.min_confidence,
+                face_threshold=self.settings.face_match_threshold,
+            )
             for result in ranked:
                 yield sse_event("result", result.model_dump(mode="json"))
+
+            certainty_summary = {CERTAINTY_BASE: 0, CERTAINTY_HIGH: 0, CERTAINTY_MAX: 0}
+            for result in ranked:
+                certainty_summary[result.certainty_level] = certainty_summary.get(result.certainty_level, 0) + 1
 
             yield sse_event("complete", {
                 "id": session_id,
                 "total": len(ranked),
                 "elapsed_ms": int((time.perf_counter() - started) * 1000),
-                "sorted_by": ["similarity", "match_level"],
+                "sorted_by": ["certainty", "confidence", "similarity"],
+                "certainty": certainty_summary,
+                "max_certainty": ceiling,
                 "modules_completed": sorted(module_meta),
             })
         finally:

@@ -42,7 +42,9 @@ def test_stream_offline_emits_sse_events():
         assert response.headers["content-type"].startswith("text/event-stream")
         body = response.text
         assert "event: session" in body
+        assert "event: plan" in body
         assert body.count("event: module") == 10
+        assert "event: cross" in body
         assert "event: face" in body
         assert "event: phase" in body
         assert "event: complete" in body

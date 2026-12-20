@@ -45,12 +45,13 @@ async def resolve_mx(domain: str) -> list[str]:
             return []
         return sorted({str(info[4][0]) for info in infos})[:4]
 
-    resolver = dns.asyncresolver.Resolver()
-    resolver.lifetime = 5
-    resolver.timeout = 5
     try:
+        resolver = dns.asyncresolver.Resolver()
+        resolver.lifetime = 5
+        resolver.timeout = 5
         answer = await resolver.resolve(domain, "MX")
     except Exception:
+        # Sin configuración de resolver (p. ej. Termux) o dominio sin MX.
         return []
     return sorted({str(record.exchange).rstrip(".") for record in answer})[:5]
 

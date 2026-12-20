@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from app.websearch import parse_duckduckgo_html
+import asyncio
+
+import httpx
+
+from app.config import Settings
+from app.websearch import WebSearchService, parse_duckduckgo_html
 
 HTML = """
 <html><body>
@@ -26,3 +31,39 @@ def test_parse_duckduckgo_html_extrae_y_deduplica():
 
 def test_parse_duckduckgo_html_vacio():
     assert parse_duckduckgo_html("<html><body>sin resultados</body></html>") == []
+
+
+def test_search_serpapi_parsea_organicos_con_miniatura():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "serpapi.com"
+        assert request.url.params["engine"] == "google"
+        return httpx.Response(200, json={
+            "organic_results": [
+                {
+                    "title": "Ana en Instagram",
+                    "link": "https://instagram.com/ana",
+                    "snippet": "Perfil de Ana",
+                    "thumbnail": "https://img.example/ana.jpg",
+                },
+                {"title": "Sin enlace"},
+            ]
+        })
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            service = WebSearchService(Settings(serpapi_key="test"), client)
+            return await service.search_serpapi('"Ana" site:instagram.com')
+
+    hits = asyncio.run(run())
+    assert len(hits) == 1
+    assert hits[0].engine == "serpapi"
+    assert hits[0].thumbnail == "https://img.example/ana.jpg"
+
+
+def test_search_serpapi_sin_clave_devuelve_vacio():
+    async def run():
+        async with httpx.AsyncClient() as client:
+            service = WebSearchService(Settings(serpapi_key=None), client)
+            return await service.search_serpapi('"Ana" site:instagram.com')
+
+    assert asyncio.run(run()) == []
