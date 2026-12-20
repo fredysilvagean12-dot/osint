@@ -88,6 +88,9 @@ class Settings:
     # Google Lens (SerpApi) pueda analizar. catbox.moe es el principal y
     # 0x0.st el respaldo; ninguno requiere clave.
     catbox_upload_endpoint: str = "https://catbox.moe/user/api.php"
+    tmpfiles_upload_endpoint: str = "https://tmpfiles.org/api/v1/upload"
+    pomf_upload_endpoint: str = "https://pomf.lain.la/upload.php"
+    quax_upload_endpoint: str = "https://qu.ax/upload.php"
     zeroxzero_upload_endpoint: str = "https://0x0.st"
     serper_api_key: str | None = None
     github_token: str | None = None
@@ -129,6 +132,9 @@ class Settings:
             serpapi_key=_env_str("RASTRO_SERPAPI_KEY"),
             google_lens_endpoint=_env_str("RASTRO_GOOGLE_LENS_ENDPOINT") or defaults.google_lens_endpoint,
             catbox_upload_endpoint=_env_str("RASTRO_CATBOX_UPLOAD_ENDPOINT") or defaults.catbox_upload_endpoint,
+            tmpfiles_upload_endpoint=_env_str("RASTRO_TMPFILES_UPLOAD_ENDPOINT") or defaults.tmpfiles_upload_endpoint,
+            pomf_upload_endpoint=_env_str("RASTRO_POMF_UPLOAD_ENDPOINT") or defaults.pomf_upload_endpoint,
+            quax_upload_endpoint=_env_str("RASTRO_QUAX_UPLOAD_ENDPOINT") or defaults.quax_upload_endpoint,
             zeroxzero_upload_endpoint=_env_str("RASTRO_ZEROXZERO_UPLOAD_ENDPOINT") or defaults.zeroxzero_upload_endpoint,
             serper_api_key=_env_str("RASTRO_SERPER_API_KEY"),
             github_token=_env_str("RASTRO_GITHUB_TOKEN"),

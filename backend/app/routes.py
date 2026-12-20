@@ -10,6 +10,7 @@ from .images import sniff_image_mime
 from .models import SearchQuery
 from .modules.base import SearchContext
 from .search import SearchOrchestrator
+from .uploader import IMAGE_HOSTS
 
 router = APIRouter(prefix="/api", tags=["búsqueda"])
 
@@ -29,7 +30,7 @@ async def health(request: Request) -> dict:
         "providers": {
             "serpapi_google_lens": bool(settings.serpapi_key),
             "image_upload": True,
-            "image_hosts": ["catbox", "0x0"],
+            "image_hosts": list(IMAGE_HOSTS),
             "serper": bool(settings.serper_api_key),
             "github": bool(settings.github_token),
         },

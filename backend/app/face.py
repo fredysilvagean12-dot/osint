@@ -194,11 +194,12 @@ class FaceEngine:
     # ------------------------------------------------------------------
 
     def crop_face(self, image_bytes: bytes) -> bytes | None:
-        """Devuelve el recorte del rostro principal con un margen del 18 %,
+        """Devuelve el recorte del rostro principal con un margen del 42 %,
         limitado a los bordes de la imagen, o ``None`` si no se detecta rostro.
 
-        El recorte se prepara para ser subido al host temporal, de modo que
-        Google Lens reciba únicamente la cara y no la ropa o el fondo.
+        El margen amplio incluye pelo y parte superior de los hombros (sin
+        llegar a la ropa llamativa del torso): un recorte demasiado pegado a
+        la cara hace que Google Lens no encuentre coincidencias.
         """
         if not self.settings.enable_face_engine:
             return None
@@ -244,7 +245,7 @@ class FaceEngine:
             x1, y1, w, h = max(boxes, key=lambda box: box[2] * box[3])
             x1, y1, x2, y2 = float(x1), float(y1), float(x1 + w), float(y1 + h)
 
-        margin = 0.18
+        margin = 0.42
         box_w = x2 - x1
         box_h = y2 - y1
         cx1 = max(0.0, x1 - box_w * margin)
