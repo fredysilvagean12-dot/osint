@@ -19,8 +19,11 @@ El token se lee del secreto de Modal ``searxng-secrets``
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 import modal
 
@@ -29,16 +32,32 @@ SECRET_NAME = "searxng-secrets"
 
 SEARXNG_PORT = 8081
 PROXY_PORT = 8080
-SETTINGS_PATH = "/etc/searxng/settings.yml"
+# Plantilla añadida a la imagen y copia de ejecución con el secreto real.
+TEMPLATE_PATH = "/etc/searxng/settings.yml"
+SETTINGS_PATH = "/tmp/searxng/settings.yml"
 PROXY_PATH = "/root/searxng_proxy.py"
+SEARXNG_HOME = "/usr/local/searxng"
 
 app = modal.App(APP_NAME)
 
 image = (
     modal.Image.from_registry("searxng/searxng:latest")
-    .add_local_file("searxng/settings.yml", SETTINGS_PATH)
+    .add_local_file("searxng/settings.yml", TEMPLATE_PATH)
     .add_local_file("backend/app/searxng_proxy.py", PROXY_PATH)
 )
+
+
+def _wait_for_port(host: str, port: int, timeout: float = 40.0) -> bool:
+    """Espera a que SearXNG abra su puerto antes de exponer el proxy."""
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((host, port), timeout=1):
+                return True
+        except OSError:
+            time.sleep(0.5)
+    return False
 
 
 @app.function(
@@ -52,13 +71,21 @@ image = (
 )
 @modal.web_server(port=PROXY_PORT, startup_timeout=90)
 def private_searxng() -> None:
+    secret = os.environ.get("RASTRO_SEARXNG_SECRET") or os.environ["RASTRO_SEARXNG_BEARER_TOKEN"]
+
+    # El YAML gana a las variables de entorno: inyecta el secreto en la copia
+    # de ejecución para que SearXNG no arranque con "ultrasecretkey".
+    settings_dir = Path(SETTINGS_PATH).parent
+    settings_dir.mkdir(parents=True, exist_ok=True)
+    template = Path(TEMPLATE_PATH).read_text(encoding="utf-8")
+    Path(SETTINGS_PATH).write_text(
+        template.replace("ultrasecretkey", secret), encoding="utf-8"
+    )
+
     env = {
         **os.environ,
-        # SearXNG solo escucha en loopback: el proxy es la única entrada.
-        "GRANIAN_HOST": "127.0.0.1",
-        "GRANIAN_PORT": str(SEARXNG_PORT),
-        "GRANIAN_ACCESS_LOG": "false",
-        "SEARXNG_SECRET": os.environ.get("RASTRO_SEARXNG_SECRET", "rastro-searxng"),
+        "SEARXNG_SETTINGS_PATH": SETTINGS_PATH,
+        "SEARXNG_SECRET": secret,
         "SEARXNG_LIMITER": "false",
         "SEARXNG_PUBLIC_INSTANCE": "false",
         # Proxy de autenticación.
@@ -68,8 +95,19 @@ def private_searxng() -> None:
         "SEARXNG_PROXY_PORT": str(PROXY_PORT),
     }
 
-    # Arranca SearXNG (imagen oficial) en segundo plano.
-    subprocess.Popen(["/usr/local/searxng/entrypoint.sh"], env=env)
+    # SearXNG en segundo plano, solo en loopback y con argumentos explícitos.
+    subprocess.Popen(
+        [
+            f"{SEARXNG_HOME}/.venv/bin/granian",
+            "--interface", "wsgi",
+            "--host", "127.0.0.1",
+            "--port", str(SEARXNG_PORT),
+            "searx.webapp:app",
+        ],
+        cwd=SEARXNG_HOME,
+        env=env,
+    )
+    _wait_for_port("127.0.0.1", SEARXNG_PORT)
 
     # El proxy queda en primer plano: si muere, el contenedor se detiene.
     proxy = subprocess.Popen([sys.executable, PROXY_PATH], env=env)
