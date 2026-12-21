@@ -67,3 +67,94 @@ def test_search_serpapi_sin_clave_devuelve_vacio():
             return await service.search_serpapi('"Ana" site:instagram.com')
 
     assert asyncio.run(run()) == []
+
+
+def test_search_searxng_rota_ante_429_y_403():
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        calls.append(host)
+        if host == "s1.example":
+            return httpx.Response(429)
+        if host == "s2.example":
+            return httpx.Response(403)
+        assert request.url.params["format"] == "json"
+        return httpx.Response(200, json={
+            "results": [
+                {
+                    "title": "Ana en GitHub",
+                    "url": "https://github.com/ana",
+                    "content": "Perfil de Ana",
+                    "img_src": "https://img.example/ana.jpg",
+                },
+                {"title": "Sin URL"},
+            ]
+        })
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            service = WebSearchService(
+                Settings(
+                    enable_searxng=True,
+                    searxng_urls=("https://s1.example", "https://s2.example", "https://s3.example"),
+                ),
+                client,
+            )
+            return await service._search_searxng("Ana", 5)
+
+    hits = asyncio.run(run())
+    assert calls == ["s1.example", "s2.example", "s3.example"]
+    assert len(hits) == 1
+    assert hits[0].engine == "searxng"
+    assert hits[0].url == "https://github.com/ana"
+    assert hits[0].snippet == "Perfil de Ana"
+    assert hits[0].thumbnail == "https://img.example/ana.jpg"
+
+
+def test_search_searxng_deshabilitado_no_consulta_instancias():
+    hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        hosts.append(request.url.host)
+        if request.url.host == "html.duckduckgo.com":
+            return httpx.Response(200, text=HTML)
+        return httpx.Response(200, json={"results": []})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            service = WebSearchService(
+                Settings(enable_searxng=False, searxng_urls=("https://s1.example",)),
+                client,
+            )
+            return await service.search("Ana")
+
+    hits = asyncio.run(run())
+    assert "s1.example" not in hosts
+    assert hits  # DuckDuckGo sigue respondiendo
+
+
+def test_search_en_paralelo_deduplica_urls():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "html.duckduckgo.com":
+            return httpx.Response(200, text=HTML)
+        return httpx.Response(200, json={
+            "results": [
+                {"title": "Perfil de Ana", "url": "https://example.com/perfil?id=1", "content": "Repetida"},
+                {"title": "Extra", "url": "https://extra.example/x", "content": "Nueva"},
+            ]
+        })
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            service = WebSearchService(
+                Settings(enable_searxng=True, searxng_urls=("https://s1.example",)),
+                client,
+            )
+            return await service.search("Ana")
+
+    hits = asyncio.run(run())
+    urls = [hit.url for hit in hits]
+    assert urls.count("https://example.com/perfil?id=1") == 1
+    assert "https://extra.example/x" in urls
+    assert {hit.engine for hit in hits} == {"duckduckgo", "searxng"}

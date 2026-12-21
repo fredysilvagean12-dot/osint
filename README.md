@@ -88,7 +88,7 @@ osint/
 │   │   ├── ranking.py             Certeza progresiva, confianza, deduplicación y orden
 │   │   ├── correlation.py         Cruce de pistas por perfil, handle y dominio
 │   │   ├── images.py              Sniffing, límites y descarga anti-SSRF
-│   │   ├── websearch.py           Serper.dev, DuckDuckGo HTML y SerpApi dirigido
+│   │   ├── websearch.py           Serper.dev, DuckDuckGo HTML, SearXNG y SerpApi dirigido
 │   │   ├── aliases.py             Variantes de alias desde nombre y correo
 │   │   └── modules/
 │   │       ├── base.py            Contexto compartido y contrato de módulos
@@ -124,7 +124,7 @@ osint/
 | Frontend | HTML5, CSS3 (Grid, Flexbox, custom properties, gradientes cónicos), JavaScript ES2020+, SVG inline |
 | Backend | Python 3.11+, FastAPI, Uvicorn, asyncio, Pydantic |
 | Red HTTP | httpx, python-multipart |
-| Datos públicos | dnspython (MX), phonenumbers (teléfono), Gravatar, GitHub API, DuckDuckGo HTML, Serper.dev (opcional) |
+| Datos públicos | dnspython (MX), phonenumbers (teléfono), Gravatar, GitHub API, DuckDuckGo HTML, Serper.dev (opcional), SearXNG (opcional) |
 | Visión | NumPy, OpenCV, InsightFace `buffalo_l`, ONNX Runtime (todos opcionales) |
 | Configuración | python-dotenv, variables de entorno `RASTRO_*` |
 | Pruebas | pytest, FastAPI TestClient, jsdom (verificación del frontend) |
@@ -210,7 +210,7 @@ El evento `plan` muestra hasta qué nivel de certeza puede llegar la búsqueda c
 | `social` | Nombre/alias en redes públicas | GitHub API; dorks dirigidos en Instagram, TikTok, Facebook, X y LinkedIn (SerpApi con miniaturas si hay clave) |
 | `email` | Validación, alias, MX, desechables y perfiles | DNS, Gravatar, GitHub |
 | `phone` | Validación y búsqueda pública | phonenumbers; DuckDuckGo/Serper |
-| `web` | Dorks abiertos y registros públicos | DuckDuckGo HTML/Serper; endpoint JSON de registros |
+| `web` | Dorks abiertos y registros públicos | DuckDuckGo HTML/Serper/SearXNG; endpoint JSON de registros |
 
 Se ejecutan simultáneamente con asyncio y un timeout configurable por módulo (`RASTRO_MODULE_TIMEOUT`, 35 s por defecto). Solo se lanzan los módulos cuya pista existe; después, `correlation.py` cruza las pistas entre candidatos del mismo perfil (host + handle) y del mismo alias entre plataformas.
 

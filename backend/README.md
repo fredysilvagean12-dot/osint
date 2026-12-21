@@ -131,7 +131,7 @@ Los módulos implementan `BaseModule.run(SearchContext) -> ModuleOutcome` y reci
 | `social` | Busca nombre/alias en redes públicas | GitHub API; dorks en LinkedIn, Instagram y X |
 | `email` | Valida sintaxis, extrae alias, comprueba MX/desechable y perfiles públicos | DNS; Gravatar; GitHub (con token) |
 | `phone` | Valida, normaliza y busca el número en fuentes públicas | phonenumbers; DuckDuckGo/Serper |
-| `web` | Dorks abiertos y consulta a registros públicos | DuckDuckGo HTML / Serper; endpoint JSON de registros |
+| `web` | Dorks abiertos y consulta a registros públicos | DuckDuckGo HTML / Serper / SearXNG; endpoint JSON de registros |
 
 ### Proveedores y variables
 
@@ -140,6 +140,7 @@ Los módulos implementan `BaseModule.run(SearchContext) -> ModuleOutcome` y reci
 | `RASTRO_SERPAPI_KEY` | Google Lens vía SerpApi (motor `google_lens`). |
 | `RASTRO_CATBOX_UPLOAD_ENDPOINT` / `RASTRO_ZEROXZERO_UPLOAD_ENDPOINT` | Hosts de la foto (por defecto catbox.moe y 0x0.st; no requieren clave). |
 | `RASTRO_SERPER_API_KEY` | Búsqueda web en Google vía Serper.dev; si falta, se usa DuckDuckGo HTML. |
+| `RASTRO_SEARXNG_URLS` / `RASTRO_ENABLE_SEARXNG` | Capa SearXNG en paralelo: lista de instancias separada por comas (requieren `format=json` habilitado) y flag para activarla. Si una instancia falla, responde 429/403 o no da JSON, se rota a la siguiente. |
 | `RASTRO_GITHUB_TOKEN` | Eleva límites de la API de GitHub y habilita búsqueda por correo. |
 | `RASTRO_YANDEX_IMAGES_API_URL` / `RASTRO_YANDEX_API_KEY` | API de imágenes de Yandex (endpoint propio o de terceros). |
 | `RASTRO_ENABLE_YANDEX_UPLOAD` | Carga directa al endpoint público de Yandex. **Envía la imagen a Yandex**; desactivado por defecto. |

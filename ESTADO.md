@@ -31,6 +31,11 @@
   (verificado: `enable_yandex_upload=True`, sin API propia). En el despliegue de Modal se agregó la misma
   variable al secreto `osint-secrets` dentro de `deploy-modal.yml`, porque el workflow lo recrea con
   `--force` en cada push. Nota: la carga directa envía la imagen a Yandex.
+- **Capa SearXNG en paralelo:** `websearch.py` consulta las instancias de `RASTRO_SEARXNG_URLS` con
+  `format=json` y rota a la siguiente si una falla, responde 429/403 o no entrega JSON, con presupuesto
+  acotado (15 s total). Corre concurrentemente con el proveedor principal dentro de `search()` y todo pasa
+  por `dedupe_hits()`. Verificado en vivo: `searxng.world` y `suche.rzgierskopp.de` responden JSON
+  (3 hits de DuckDuckGo + 2 de SearXNG sin duplicados); el resto de públicas suele bloquearlo.
 
 ## Archivos modificados
 
@@ -44,14 +49,21 @@
 - `backend/app/routes.py` — `/api/health` con niveles de certeza y umbral facial.
 - `js/app.js`, `index.html`, `css/styles.css` — evidencia y certeza en las tarjetas.
 - `backend/tests/` — pruebas de correlación, imágenes, teléfono, ranking y websearch.
-- `.github/workflows/deploy-modal.yml` — `RASTRO_ENABLE_YANDEX_UPLOAD=true` en el secreto de Modal.
+- `backend/app/config.py` — `searxng_urls` y `enable_searxng`.
+- `backend/app/websearch.py` — `_search_searxng`, `_search_primary` y `dedupe_hits`.
+- `backend/tests/test_websearch.py` — pruebas de rotación SearXNG, flag y deduplicación.
+- `backend/.env`, `backend/.env.example` — variables SearXNG (flag activado en local).
+- `.github/workflows/deploy-modal.yml` — `RASTRO_ENABLE_YANDEX_UPLOAD=true` y `RASTRO_ENABLE_SEARXNG=true` en el secreto de Modal.
+- `backend/README.md` — variables y módulos con SearXNG.
 - `README.md`, `ESTADO.md` — documentación.
 
 ## Siguiente paso exacto
 
-1. Hacer push del cambio en `deploy-modal.yml` y esperar el workflow `Deploy to Modal`; luego probar una búsqueda
-   con foto en la web para confirmar que Yandex Images responde además de Google Lens.
-2. Probar la web (`https://fredysilvagean12-dot.github.io/osint/`) contra el backend de Modal con una búsqueda
-   que agregue pistas de una en una (foto → nombre → correo/teléfono) y comprobar que el nivel de certeza sube.
-3. Si un resultado esperado no aparece, revisar el evento SSE `cross` (pistas cruzadas) y la línea de evidencia
+1. Tras el push, verificar en el backend de Modal que una búsqueda web trae resultados con `engine` `searxng`
+   además de DuckDuckGo. Si no aparecen, comprobar que la instancia siga sirviendo `format=json` o autoalojar
+   SearXNG (las públicas suelen bloquearlo).
+2. Probar una búsqueda con foto en la web para confirmar que Yandex Images responde además de Google Lens.
+3. Probar la web (`https://fredysilvagean12-dot.github.io/osint/`) con una búsqueda que agregue pistas de una
+   en una (foto → nombre → correo/teléfono) y comprobar que el nivel de certeza sube.
+4. Si un resultado esperado no aparece, revisar el evento SSE `cross` (pistas cruzadas) y la línea de evidencia
    de la tarjeta para ver qué pista no coincidió.

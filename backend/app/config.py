@@ -94,6 +94,15 @@ class Settings:
     zeroxzero_upload_endpoint: str = "https://0x0.st"
     serper_api_key: str | None = None
     github_token: str | None = None
+    # Capa SearXNG adicional. Muchas instancias públicas deshabilitan el
+    # formato JSON: se rota a la siguiente URL si una falla, da 429 o 403.
+    searxng_urls: tuple[str, ...] = (
+        "https://searxng.world",
+        "https://suche.rzgierskopp.de",
+        "https://searx.be",
+        "https://search.inetol.net",
+    )
+    enable_searxng: bool = False
     yandex_images_api_url: str | None = None
     yandex_api_key: str | None = None
     enable_yandex_upload: bool = False
@@ -138,6 +147,8 @@ class Settings:
             zeroxzero_upload_endpoint=_env_str("RASTRO_ZEROXZERO_UPLOAD_ENDPOINT") or defaults.zeroxzero_upload_endpoint,
             serper_api_key=_env_str("RASTRO_SERPER_API_KEY"),
             github_token=_env_str("RASTRO_GITHUB_TOKEN"),
+            searxng_urls=_env_tuple("RASTRO_SEARXNG_URLS", defaults.searxng_urls),
+            enable_searxng=_env_bool("RASTRO_ENABLE_SEARXNG", defaults.enable_searxng),
             yandex_images_api_url=_env_str("RASTRO_YANDEX_IMAGES_API_URL"),
             yandex_api_key=_env_str("RASTRO_YANDEX_API_KEY"),
             enable_yandex_upload=_env_bool("RASTRO_ENABLE_YANDEX_UPLOAD", defaults.enable_yandex_upload),

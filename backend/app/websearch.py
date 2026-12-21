@@ -12,6 +12,11 @@ from .config import Settings
 
 logger = logging.getLogger(__name__)
 
+# Presupuesto total y por intento de la capa SearXNG: una instancia lenta no
+# debe retrasar al proveedor principal ni agotar el timeout del módulo.
+SEARXNG_BUDGET_SECONDS = 15.0
+SEARXNG_ATTEMPT_SECONDS = 8.0
+
 
 @dataclass(slots=True)
 class WebHit:
@@ -94,19 +99,24 @@ class _DuckDuckGoParser(HTMLParser):
         self._current = None
 
 
-def parse_duckduckgo_html(html: str) -> list[WebHit]:
-    parser = _DuckDuckGoParser()
-    parser.feed(html)
-    parser.close()
+def dedupe_hits(hits: list[WebHit]) -> list[WebHit]:
+    """Elimina URLs repetidas conservando el primer resultado."""
 
     seen: set[str] = set()
     unique: list[WebHit] = []
-    for hit in parser.hits:
-        if hit.url in seen:
+    for hit in hits:
+        if not hit.url or hit.url in seen:
             continue
         seen.add(hit.url)
         unique.append(hit)
     return unique
+
+
+def parse_duckduckgo_html(html: str) -> list[WebHit]:
+    parser = _DuckDuckGoParser()
+    parser.feed(html)
+    parser.close()
+    return dedupe_hits(parser.hits)
 
 
 class WebSearchService:
@@ -122,18 +132,42 @@ class WebSearchService:
         self._semaphore = asyncio.Semaphore(max(1, settings.web_concurrency))
 
     async def search(self, query: str, limit: int | None = None) -> list[WebHit]:
+        """Busca en los proveedores activos en paralelo y deduplica por URL.
+
+        El proveedor principal (Serper si hay clave; DuckDuckGo HTML si no) y la
+        capa SearXNG (si está habilitada) corren concurrentemente. Si uno falla,
+        los resultados del otro se conservan.
+        """
+
         if self.settings.offline or not query.strip():
             return []
         limit = limit or self.settings.web_results_per_query
 
+        providers = [self._search_primary(query, limit)]
+        if self.settings.enable_searxng and self.settings.searxng_urls:
+            providers.append(self._search_searxng(query, limit))
+
         async with self._semaphore:
-            try:
-                if self.settings.serper_api_key:
-                    return await self._search_serper(query, limit)
-                return await self._search_duckduckgo(query, limit)
-            except (httpx.HTTPError, asyncio.TimeoutError, ValueError):
-                logger.info("Búsqueda web sin resultados para %r", query)
-                return []
+            batches = await asyncio.gather(*providers, return_exceptions=True)
+
+        hits: list[WebHit] = []
+        for batch in batches:
+            if isinstance(batch, Exception):
+                logger.info("Buscador web falló para %r: %s", query, type(batch).__name__)
+                continue
+            hits.extend(batch)
+        return dedupe_hits(hits)
+
+    async def _search_primary(self, query: str, limit: int) -> list[WebHit]:
+        """Serper si hay clave; si no, DuckDuckGo HTML."""
+
+        try:
+            if self.settings.serper_api_key:
+                return await self._search_serper(query, limit)
+            return await self._search_duckduckgo(query, limit)
+        except (httpx.HTTPError, asyncio.TimeoutError, ValueError):
+            logger.info("Búsqueda web sin resultados para %r", query)
+            return []
 
     async def search_serpapi(self, query: str, limit: int | None = None) -> list[WebHit]:
         """Búsqueda dirigida en Google vía SerpApi (incluye miniaturas).
@@ -194,17 +228,69 @@ class WebSearchService:
             return_exceptions=True,
         )
 
-        seen: set[str] = set()
         results: list[WebHit] = []
         for batch in batches:
             if isinstance(batch, Exception):
                 continue
-            for hit in batch:
-                if hit.url in seen:
+            results.extend(batch)
+        return dedupe_hits(results)
+
+    async def _search_searxng(self, query: str, limit: int) -> list[WebHit]:
+        """Consulta las instancias SearXNG en orden, rotando si una falla.
+
+        Muchas instancias públicas responden 429/403 o tienen deshabilitado
+        ``format=json``; en ese caso se prueba la siguiente URL. El tiempo total
+        está acotado para no retrasar al proveedor principal.
+        """
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + SEARXNG_BUDGET_SECONDS
+
+        for base in self.settings.searxng_urls:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+            try:
+                response = await asyncio.wait_for(
+                    self.http.get(
+                        f"{base.rstrip('/')}/search",
+                        params={"q": query, "format": "json"},
+                        headers={
+                            "User-Agent": self.settings.user_agent,
+                            "Accept": "application/json",
+                        },
+                    ),
+                    timeout=min(remaining, SEARXNG_ATTEMPT_SECONDS),
+                )
+            except (httpx.HTTPError, asyncio.TimeoutError):
+                logger.info("SearXNG sin respuesta en %s", base)
+                continue
+
+            if response.status_code != 200:
+                logger.info("SearXNG %s respondió %s", base, response.status_code)
+                continue
+            try:
+                payload = response.json()
+            except ValueError:
+                logger.info("SearXNG %s no devolvió JSON", base)
+                continue
+
+            items = payload.get("results") if isinstance(payload, dict) else None
+            hits: list[WebHit] = []
+            for item in (items or [])[:limit]:
+                if not isinstance(item, dict) or not item.get("url"):
                     continue
-                seen.add(hit.url)
-                results.append(hit)
-        return results
+                hits.append(WebHit(
+                    title=item.get("title") or "",
+                    url=item["url"],
+                    snippet=item.get("content") or "",
+                    engine="searxng",
+                    thumbnail=item.get("img_src") or item.get("thumbnail"),
+                ))
+            if hits:
+                return hits
+
+        return []
 
     async def _search_serper(self, query: str, limit: int) -> list[WebHit]:
         response = await self.http.post(
