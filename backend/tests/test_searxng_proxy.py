@@ -53,10 +53,12 @@ def servers(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[int, int]]:
             server.server_close()
 
 
-def _get(port: int, path: str, token: str | None = None) -> tuple[int, bytes, str | None]:
+def _get(
+    port: int, path: str, token: str | None = None, method: str = "GET"
+) -> tuple[int, bytes, str | None]:
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    connection.request("GET", path, headers=headers)
+    connection.request(method, path, headers=headers)
     response = connection.getresponse()
     body = response.read()
     content_type = response.getheader("Content-Type")
@@ -68,6 +70,22 @@ def test_rechaza_sin_token(servers: tuple[int, int]) -> None:
     _, proxy_port = servers
     status, _, _ = _get(proxy_port, "/search?q=hola&format=json")
     assert status == 401
+    assert _UpstreamHandler.paths == []
+
+
+def test_raiz_responde_sin_token(servers: tuple[int, int]) -> None:
+    _, proxy_port = servers
+    status, body, _ = _get(proxy_port, "/")
+    assert status == 200
+    assert json.loads(body)["status"] == "ok"
+    assert _UpstreamHandler.paths == []
+
+
+def test_head_raiz_responde_sin_token(servers: tuple[int, int]) -> None:
+    _, proxy_port = servers
+    status, body, _ = _get(proxy_port, "/", method="HEAD")
+    assert status == 200
+    assert body == b""
     assert _UpstreamHandler.paths == []
 
 

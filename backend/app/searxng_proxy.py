@@ -34,6 +34,9 @@ class AuthProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
 
     def do_GET(self) -> None:  # noqa: N802 (API de http.server)
+        if self._is_healthcheck():
+            self._respond(200, b'{"status":"ok"}', "application/json")
+            return
         if not self._authorized():
             self._respond(401, b'{"detail":"No autorizado"}', "application/json")
             return
@@ -41,6 +44,17 @@ class AuthProxyHandler(BaseHTTPRequestHandler):
             self._respond(404, b'{"detail":"Ruta no permitida"}', "application/json")
             return
         self._forward()
+
+    def do_HEAD(self) -> None:  # noqa: N802 (API de http.server)
+        if self._is_healthcheck():
+            self._respond(200, b"", "application/json")
+            return
+        self._respond(405, '{"detail":"Método no permitido"}'.encode("utf-8"), "application/json")
+
+    def _is_healthcheck(self) -> bool:
+        """La raíz responde siempre: es el chequeo de arranque de Modal."""
+
+        return urlsplit(self.path).path == "/"
 
     def _authorized(self) -> bool:
         if not BEARER_TOKEN:

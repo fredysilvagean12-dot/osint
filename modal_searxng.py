@@ -90,7 +90,7 @@ def _wait_for_port(host: str, port: int, timeout: float = 40.0) -> bool:
     cpu=1.0,
     memory=1024,
 )
-@modal.web_server(port=PROXY_PORT, startup_timeout=90)
+@modal.web_server(port=PROXY_PORT, startup_timeout=180)
 def private_searxng() -> None:
     secret = os.environ.get("RASTRO_SEARXNG_SECRET") or os.environ["RASTRO_SEARXNG_BEARER_TOKEN"]
 

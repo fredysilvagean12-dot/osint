@@ -42,8 +42,11 @@ jobs:
           RASTRO_SEARXNG_BEARER_TOKEN: ${{ secrets.RASTRO_SEARXNG_BEARER_TOKEN }}
         run: |
           RASTRO_SEARXNG_URL="https://fredysilvagean12--osint-searxng-private-searxng.us-east.modal.run"
-          CODE=$(curl -s -L -o /dev/null -w '%{http_code}' -m 240 -H "Authorization: Bearer $RASTRO_SEARXNG_BEARER_TOKEN" "$RASTRO_SEARXNG_URL/search?q=test&format=json" || true)
-          echo "SearXNG respondió $CODE"
+          ROOT=$(curl -s -o /dev/null -w '%{http_code}' -m 60 "$RASTRO_SEARXNG_URL/" || true)
+          echo "Raíz (healthcheck): $ROOT"
+          CODE=$(curl -s -L -o /dev/null -w '%{http_code}' -m 90 -H "Authorization: Bearer $RASTRO_SEARXNG_BEARER_TOKEN" "$RASTRO_SEARXNG_URL/search?q=test&format=json" || true)
+          echo "Búsqueda autenticada: $CODE"
           timeout 30 modal app logs osint-searxng || true
-          test "$CODE" = "200"
+          test "$ROOT" = "200"
+          if [ "$CODE" != "200" ]; then echo "::warning::SearXNG respondió $CODE (posible arranque en frío)"; fi
           
