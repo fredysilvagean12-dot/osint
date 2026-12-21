@@ -36,13 +36,18 @@ PROXY_PORT = 8080
 TEMPLATE_PATH = "/etc/searxng/settings.yml"
 SETTINGS_PATH = "/tmp/searxng/settings.yml"
 PROXY_PATH = "/root/searxng_proxy.py"
+MODAL_ENTRYPOINT_PATH = "/root/modal_entrypoint.sh"
 SEARXNG_HOME = "/usr/local/searxng"
 
 app = modal.App(APP_NAME)
 
 image = (
     modal.Image.from_registry("searxng/searxng:latest")
+    # El ENTRYPOINT original arranca granian y no hace exec "$@", así que el
+    # runtime de Modal nunca correría. Este lo reemplaza por uno mínimo.
+    .entrypoint(["/bin/sh", MODAL_ENTRYPOINT_PATH])
     .add_local_file("searxng/settings.yml", TEMPLATE_PATH)
+    .add_local_file("searxng/modal_entrypoint.sh", MODAL_ENTRYPOINT_PATH)
     .add_local_file("backend/app/searxng_proxy.py", PROXY_PATH)
 )
 
