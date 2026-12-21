@@ -24,7 +24,14 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          RASTRO_SEARXNG_BEARER_TOKEN: ${{ secrets.RASTRO_SEARXNG_BEARER_TOKEN }}
         run: |
-          modal secret create osint-secrets SERPAPI_API_KEY="$SERPAPI_API_KEY" RASTRO_SERPAPI_KEY="$SERPAPI_API_KEY" RASTRO_ENABLE_YANDEX_UPLOAD=true RASTRO_ENABLE_SEARXNG=true --force
+          # 1) SearXNG privado: secreto propio y despliegue.
+          modal secret create searxng-secrets RASTRO_SEARXNG_BEARER_TOKEN="$RASTRO_SEARXNG_BEARER_TOKEN" RASTRO_SEARXNG_SECRET="$RASTRO_SEARXNG_BEARER_TOKEN" --force
+          SEARXNG_URL=$(modal deploy modal_searxng.py 2>&1 | tee searxng-deploy.log | grep -oE 'https://[A-Za-z0-9._-]+\.modal\.run' | head -1)
+          test -n "$SEARXNG_URL"
+          echo "SearXNG privado desplegado en $SEARXNG_URL"
+          # 2) Backend con el endpoint privado en lugar de instancias públicas.
+          modal secret create osint-secrets SERPAPI_API_KEY="$SERPAPI_API_KEY" RASTRO_SERPAPI_KEY="$SERPAPI_API_KEY" RASTRO_ENABLE_YANDEX_UPLOAD=true RASTRO_ENABLE_SEARXNG=true RASTRO_SEARXNG_URLS="$SEARXNG_URL" RASTRO_SEARXNG_BEARER_TOKEN="$RASTRO_SEARXNG_BEARER_TOKEN" --force
           modal deploy modal_app.py
           

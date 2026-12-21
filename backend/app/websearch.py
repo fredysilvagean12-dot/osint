@@ -251,14 +251,17 @@ class WebSearchService:
             if remaining <= 0:
                 break
             try:
+                headers = {
+                    "User-Agent": self.settings.user_agent,
+                    "Accept": "application/json",
+                }
+                if self.settings.searxng_bearer_token:
+                    headers["Authorization"] = f"Bearer {self.settings.searxng_bearer_token}"
                 response = await asyncio.wait_for(
                     self.http.get(
                         f"{base.rstrip('/')}/search",
                         params={"q": query, "format": "json"},
-                        headers={
-                            "User-Agent": self.settings.user_agent,
-                            "Accept": "application/json",
-                        },
+                        headers=headers,
                     ),
                     timeout=min(remaining, SEARXNG_ATTEMPT_SECONDS),
                 )

@@ -112,6 +112,32 @@ def test_search_searxng_rota_ante_429_y_403():
     assert hits[0].thumbnail == "https://img.example/ana.jpg"
 
 
+def test_search_searxng_envia_token_bearer():
+    auth_headers: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        auth_headers.append(request.headers.get("Authorization"))
+        return httpx.Response(200, json={"results": [
+            {"title": "Ana", "url": "https://example.com/ana", "content": "Perfil"},
+        ]})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            service = WebSearchService(
+                Settings(
+                    enable_searxng=True,
+                    searxng_urls=("https://s1.example",),
+                    searxng_bearer_token="token-secreto",
+                ),
+                client,
+            )
+            return await service._search_searxng("Ana", 3)
+
+    hits = asyncio.run(run())
+    assert auth_headers == ["Bearer token-secreto"]
+    assert len(hits) == 1
+
+
 def test_search_searxng_deshabilitado_no_consulta_instancias():
     hosts: list[str] = []
 

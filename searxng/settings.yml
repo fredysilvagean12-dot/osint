@@ -1,0 +1,26 @@
+# Configuración propia sobre la plantilla oficial de SearXNG.
+use_default_settings: true
+
+general:
+  instance_name: "Rastro SearXNG privado"
+
+server:
+  # Se sobreescribe en Modal con la variable de entorno SEARXNG_SECRET.
+  secret_key: "ultrasecretkey"
+  # Sin limitador (no hace falta valkey) y sin exposición pública:
+  # solo responde al proxy autenticado.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 0
+  default_lang: "es"
+  # Formato JSON habilitado: es el que consume el backend Rastro.
+  formats:
+    - html
+    - json
+
+logging:
+  level: WARNING

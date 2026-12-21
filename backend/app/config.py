@@ -103,6 +103,8 @@ class Settings:
         "https://search.inetol.net",
     )
     enable_searxng: bool = False
+    # Token del proxy Bearer que protege la instancia SearXNG privada.
+    searxng_bearer_token: str | None = None
     yandex_images_api_url: str | None = None
     yandex_api_key: str | None = None
     enable_yandex_upload: bool = False
@@ -149,6 +151,7 @@ class Settings:
             github_token=_env_str("RASTRO_GITHUB_TOKEN"),
             searxng_urls=_env_tuple("RASTRO_SEARXNG_URLS", defaults.searxng_urls),
             enable_searxng=_env_bool("RASTRO_ENABLE_SEARXNG", defaults.enable_searxng),
+            searxng_bearer_token=_env_str("RASTRO_SEARXNG_BEARER_TOKEN"),
             yandex_images_api_url=_env_str("RASTRO_YANDEX_IMAGES_API_URL"),
             yandex_api_key=_env_str("RASTRO_YANDEX_API_KEY"),
             enable_yandex_upload=_env_bool("RASTRO_ENABLE_YANDEX_UPLOAD", defaults.enable_yandex_upload),
