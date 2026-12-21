@@ -22,7 +22,9 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import modal
@@ -107,11 +109,6 @@ def private_searxng() -> None:
         "SEARXNG_SECRET": secret,
         "SEARXNG_LIMITER": "false",
         "SEARXNG_PUBLIC_INSTANCE": "false",
-        # Proxy de autenticación.
-        "SEARXNG_UPSTREAM_HOST": "127.0.0.1",
-        "SEARXNG_UPSTREAM_PORT": str(SEARXNG_PORT),
-        "SEARXNG_PROXY_HOST": "0.0.0.0",
-        "SEARXNG_PROXY_PORT": str(PROXY_PORT),
     }
 
     # SearXNG en segundo plano, solo en loopback y con argumentos explícitos.
@@ -126,8 +123,16 @@ def private_searxng() -> None:
         cwd=SEARXNG_HOME,
         env=env,
     )
-    _wait_for_port("127.0.0.1", SEARXNG_PORT)
+    ready = _wait_for_port("127.0.0.1", SEARXNG_PORT)
+    print(f"SearXNG listo en 127.0.0.1:{SEARXNG_PORT}: {ready}", flush=True)
 
-    # El proxy queda en primer plano: si muere, el contenedor se detiene.
-    proxy = subprocess.Popen([sys.executable, PROXY_PATH], env=env)
-    proxy.wait()
+    # El proxy corre en este mismo proceso: el puerto 8080 queda abierto
+    # mientras viva la función.
+    sys.path.insert(0, "/root")
+    from searxng_proxy import AuthProxyHandler
+
+    server = ThreadingHTTPServer(("0.0.0.0", PROXY_PORT), AuthProxyHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f"Proxy SearXNG escuchando en 0.0.0.0:{PROXY_PORT}", flush=True)
+    while True:
+        time.sleep(3600)
