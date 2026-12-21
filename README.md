@@ -350,11 +350,20 @@ CI: el workflow **Build y despliegue web** está en verde; publica Pages y ejecu
 
 - Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysilvagean12-dot/osint)
 - Demo: [fredysilvagean12-dot.github.io/osint](https://fredysilvagean12-dot.github.io/osint/)
-- Cada push a `main` ejecuta `.github/workflows/build.yml`.
+- Cada push a `main` ejecuta `.github/workflows/build.yml` y `.github/workflows/deploy-modal.yml`.
 - Job web: valida JavaScript, prepara `dist/`, genera `rastro-web.zip` y lo sube como artefacto descargable.
 - Job backend: instala `backend/requirements-dev.txt` y corre `pytest` con Python 3.11.
 - Job deploy: publica `dist/` en GitHub Pages.
 - El ZIP queda disponible en la pestaña **Actions** del repositorio.
+
+### 9.1 SearXNG privado en Modal
+
+- `modal_searxng.py` despliega la imagen oficial `searxng/searxng` como `@modal.web_server`.
+- SearXNG escucha solo en `127.0.0.1:8081`; `backend/app/searxng_proxy.py` expone el puerto 8080 y exige `Authorization: Bearer <RASTRO_SEARXNG_BEARER_TOKEN>`. La raíz `/` responde `200` sin token para el healthcheck de Modal.
+- `searxng/settings.yml`: `format=json` habilitado, limiter desactivado y logs en `WARNING`.
+- Endpoint: `https://fredysilvagean12--osint-searxng-private-searxng.us-east.modal.run`.
+- El token vive en el secreto de GitHub `RASTRO_SEARXNG_BEARER_TOKEN` y en los secretos de Modal `searxng-secrets` y `osint-secrets`.
+- Escala a cero sin tráfico: el arranque en frío ronda 1-2 minutos, así que la primera búsqueda tras inactividad puede no aportar resultados SearXNG (el backend sigue usando DuckDuckGo).
 
 Esta entrega es una aplicación web, no una app Android nativa, por lo que el pipeline no genera APK/AAB. Si se necesita distribución Android, habría que envolver el frontend con Capacitor y añadir un job de Gradle.
 
