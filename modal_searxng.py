@@ -46,6 +46,20 @@ image = (
     # El ENTRYPOINT original arranca granian y no hace exec "$@", así que el
     # runtime de Modal nunca correría. Este lo reemplaza por uno mínimo.
     .entrypoint(["/bin/sh", MODAL_ENTRYPOINT_PATH])
+    # Dependencias que el runtime de Modal importa y la imagen no incluye.
+    .pip_install(
+        "typing_extensions~=4.6",
+        "grpclib>=0.4.7,<0.4.10",
+        "protobuf>=4.21.3,<8.0,!=4.24.0",
+        "synchronicity~=0.12.7",
+        "aiohttp",
+        "cbor2",
+        "certifi",
+        "click~=8.1",
+        "rich>=12.0.0",
+        "types-certifi",
+        "watchfiles",
+    )
     .add_local_file("searxng/settings.yml", TEMPLATE_PATH)
     .add_local_file("searxng/modal_entrypoint.sh", MODAL_ENTRYPOINT_PATH)
     .add_local_file("backend/app/searxng_proxy.py", PROXY_PATH)
