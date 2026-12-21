@@ -42,7 +42,7 @@ SEARXNG_HOME = "/usr/local/searxng"
 app = modal.App(APP_NAME)
 
 image = (
-    modal.Image.from_registry("searxng/searxng:latest")
+    modal.Image.from_registry("searxng/searxng:latest", add_python="3.12")
     # El ENTRYPOINT original arranca granian y no hace exec "$@", así que el
     # runtime de Modal nunca correría. Este lo reemplaza por uno mínimo.
     .entrypoint(["/bin/sh", MODAL_ENTRYPOINT_PATH])
