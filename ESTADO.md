@@ -32,7 +32,7 @@
 
 - `backend/app/search.py` — plan progresivo, correlación y resumen de certeza por SSE.
 - `backend/app/ranking.py` — niveles de certeza, bonos y penalización de homónimos.
-- `backend/app/correlation.py` — cruce de pistas por perfil, handle y dominio.
+- `backend/app/correlation.py` — cruce de pistas por perfil, handle y alias.
 - `backend/app/matching.py` — comparación facial de avatares y marca `rostro`.
 - `backend/app/modules/social.py` — dorks en 5 redes y relleno de avatares.
 - `backend/app/modules/reverse_image.py` — recorte facial antes de la búsqueda inversa.
