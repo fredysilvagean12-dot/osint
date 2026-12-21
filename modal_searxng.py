@@ -24,7 +24,6 @@ import subprocess
 import sys
 import threading
 import time
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import modal
@@ -129,10 +128,10 @@ def private_searxng() -> None:
     # El proxy corre en este mismo proceso: el puerto 8080 queda abierto
     # mientras viva la función.
     sys.path.insert(0, "/root")
-    from searxng_proxy import AuthProxyHandler
+    from searxng_proxy import AuthProxyHandler, ProxyServer
 
-    server = ThreadingHTTPServer(("0.0.0.0", PROXY_PORT), AuthProxyHandler)
+    server = ProxyServer(("::", PROXY_PORT), AuthProxyHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"Proxy SearXNG escuchando en 0.0.0.0:{PROXY_PORT}", flush=True)
+    print(f"Proxy SearXNG escuchando en [::]:{PROXY_PORT}", flush=True)
     while True:
         time.sleep(3600)

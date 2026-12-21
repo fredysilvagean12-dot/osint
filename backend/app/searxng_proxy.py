@@ -13,12 +13,13 @@ from __future__ import annotations
 import hmac
 import http.client
 import os
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 UPSTREAM_HOST = os.getenv("SEARXNG_UPSTREAM_HOST", "127.0.0.1")
 UPSTREAM_PORT = int(os.getenv("SEARXNG_UPSTREAM_PORT", "8081"))
-LISTEN_HOST = os.getenv("SEARXNG_PROXY_HOST", "0.0.0.0")
+LISTEN_HOST = os.getenv("SEARXNG_PROXY_HOST", "::")
 LISTEN_PORT = int(os.getenv("SEARXNG_PROXY_PORT", "8080"))
 BEARER_TOKEN = os.getenv("RASTRO_SEARXNG_BEARER_TOKEN", "")
 
@@ -96,8 +97,18 @@ class AuthProxyHandler(BaseHTTPRequestHandler):
         """Silencia el log de acceso: los logs se desactivan a propósito."""
 
 
+class ProxyServer(ThreadingHTTPServer):
+    """Servidor dual-stack: Modal puede sondear el puerto por IPv4 o IPv6."""
+
+    address_family = socket.AF_INET6
+
+    def server_bind(self) -> None:
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def serve() -> None:
-    server = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), AuthProxyHandler)
+    server = ProxyServer((LISTEN_HOST, LISTEN_PORT), AuthProxyHandler)
     server.serve_forever()
 
 
