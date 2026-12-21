@@ -25,6 +25,6 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
         run: |
-          modal secret create osint-secrets SERPAPI_API_KEY="$SERPAPI_API_KEY" RASTRO_SERPAPI_KEY="$SERPAPI_API_KEY" --force
+          modal secret create osint-secrets SERPAPI_API_KEY="$SERPAPI_API_KEY" RASTRO_SERPAPI_KEY="$SERPAPI_API_KEY" RASTRO_ENABLE_YANDEX_UPLOAD=true --force
           modal deploy modal_app.py
           

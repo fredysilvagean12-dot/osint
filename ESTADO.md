@@ -27,6 +27,10 @@
 - **Pruebas:** `backend/.venv/bin/python -m pytest -q` → **40 pruebas aprobadas**.
 - **Despliegue:** los dos flujos de GitHub Actions (`Build y despliegue web` y `Deploy to Modal`) terminaron en
   verde para el commit de certeza progresiva.
+- **Yandex Images activado:** en local ya estaba con `RASTRO_ENABLE_YANDEX_UPLOAD=true` en `backend/.env`
+  (verificado: `enable_yandex_upload=True`, sin API propia). En el despliegue de Modal se agregó la misma
+  variable al secreto `osint-secrets` dentro de `deploy-modal.yml`, porque el workflow lo recrea con
+  `--force` en cada push. Nota: la carga directa envía la imagen a Yandex.
 
 ## Archivos modificados
 
@@ -40,11 +44,14 @@
 - `backend/app/routes.py` — `/api/health` con niveles de certeza y umbral facial.
 - `js/app.js`, `index.html`, `css/styles.css` — evidencia y certeza en las tarjetas.
 - `backend/tests/` — pruebas de correlación, imágenes, teléfono, ranking y websearch.
+- `.github/workflows/deploy-modal.yml` — `RASTRO_ENABLE_YANDEX_UPLOAD=true` en el secreto de Modal.
 - `README.md`, `ESTADO.md` — documentación.
 
 ## Siguiente paso exacto
 
-1. Probar la web (`https://fredysilvagean12-dot.github.io/osint/`) contra el backend de Modal con una búsqueda
+1. Hacer push del cambio en `deploy-modal.yml` y esperar el workflow `Deploy to Modal`; luego probar una búsqueda
+   con foto en la web para confirmar que Yandex Images responde además de Google Lens.
+2. Probar la web (`https://fredysilvagean12-dot.github.io/osint/`) contra el backend de Modal con una búsqueda
    que agregue pistas de una en una (foto → nombre → correo/teléfono) y comprobar que el nivel de certeza sube.
-2. Si un resultado esperado no aparece, revisar el evento SSE `cross` (pistas cruzadas) y la línea de evidencia
+3. Si un resultado esperado no aparece, revisar el evento SSE `cross` (pistas cruzadas) y la línea de evidencia
    de la tarjeta para ver qué pista no coincidió.
