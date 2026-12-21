@@ -42,12 +42,12 @@ jobs:
           RASTRO_SEARXNG_BEARER_TOKEN: ${{ secrets.RASTRO_SEARXNG_BEARER_TOKEN }}
         run: |
           RASTRO_SEARXNG_URL="https://fredysilvagean12--osint-searxng-private-searxng.us-east.modal.run"
-          ROOT=$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$RASTRO_SEARXNG_URL/" || true)
-          if [ "$ROOT" != "200" ]; then
-            echo "Arranque en frío ($ROOT); reintento en 60 s"
-            sleep 60
-            ROOT=$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$RASTRO_SEARXNG_URL/" || true)
-          fi
+          ROOT=""
+          for i in $(seq 1 30); do
+            ROOT=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$RASTRO_SEARXNG_URL/" || true)
+            [ "$ROOT" = "200" ] && break
+            sleep 10
+          done
           echo "Raíz (healthcheck): $ROOT"
           CODE=$(curl -s -L -o /dev/null -w '%{http_code}' -m 60 -H "Authorization: Bearer $RASTRO_SEARXNG_BEARER_TOKEN" "$RASTRO_SEARXNG_URL/search?q=test&format=json" || true)
           echo "Búsqueda autenticada: $CODE"
