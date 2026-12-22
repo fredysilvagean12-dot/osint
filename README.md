@@ -358,7 +358,7 @@ CI: el workflow **Build y despliegue web** está en verde; publica Pages y ejecu
 
 ### 9.1 SearXNG privado en Modal
 
-- `modal_searxng.py` despliega la imagen oficial `searxng/searxng` como `@modal.web_server`.
+- `modal_searxng.py` instala SearXNG desde su código oficial en `debian_slim` y lo expone como `@modal.web_server`.
 - SearXNG escucha solo en `127.0.0.1:8081`; `backend/app/searxng_proxy.py` expone el puerto 8080 y exige `Authorization: Bearer <RASTRO_SEARXNG_BEARER_TOKEN>`. La raíz `/` responde `200` sin token para el healthcheck de Modal.
 - `searxng/settings.yml`: `format=json` habilitado, limiter desactivado y logs en `WARNING`.
 - Endpoint: `https://fredysilvagean12--osint-searxng-private-searxng.us-east.modal.run`.

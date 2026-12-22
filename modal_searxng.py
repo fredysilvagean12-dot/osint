@@ -1,8 +1,12 @@
 """Instancia privada de SearXNG en Modal para el backend Rastro.
 
-Usa la imagen oficial ``searxng/searxng`` y expone un único puerto público:
+SearXNG se instala desde su código oficial sobre ``debian_slim`` (la imagen
+Docker oficial no se puede ejecutar tal cual en Modal: su ENTRYPOINT arranca
+granian sin hacer ``exec "$@"`` y el runtime de la plataforma nunca corre).
+
 SearXNG escucha en ``127.0.0.1:8081`` y un proxy con autenticación Bearer
-(``backend/app/searxng_proxy.py``) atiende el puerto 8080 de Modal.
+(``backend/app/searxng_proxy.py``) atiende el puerto 8080 de Modal, que es el
+único expuesto.
 
 El contenedor escala a cero cuando no hay tráfico (``min_containers=0`` por
 defecto) y se mantiene caliente ``scaledown_window`` segundos tras la última
@@ -33,41 +37,39 @@ SECRET_NAME = "searxng-secrets"
 
 SEARXNG_PORT = 8081
 PROXY_PORT = 8080
+SEARXNG_HOME = "/usr/local/searxng"
 # Plantilla añadida a la imagen y copia de ejecución con el secreto real.
 TEMPLATE_PATH = "/etc/searxng/settings.yml"
 SETTINGS_PATH = "/tmp/searxng/settings.yml"
 PROXY_PATH = "/root/searxng_proxy.py"
-MODAL_ENTRYPOINT_PATH = "/root/modal_entrypoint.sh"
-SEARXNG_HOME = "/usr/local/searxng"
 
 app = modal.App(APP_NAME)
 
 image = (
-    modal.Image.from_registry("searxng/searxng:latest", add_python="3.12")
-    # El ENTRYPOINT original arranca granian y no hace exec "$@", así que el
-    # runtime de Modal nunca correría. Este lo reemplaza por uno mínimo.
-    .entrypoint(["/bin/sh", MODAL_ENTRYPOINT_PATH])
-    # Dependencias que el runtime de Modal importa y la imagen no incluye.
-    .pip_install(
-        "typing_extensions~=4.6",
-        "grpclib>=0.4.7,<0.4.10",
-        "protobuf>=4.21.3,<8.0,!=4.24.0",
-        "synchronicity~=0.12.7",
-        "aiohttp",
-        "cbor2",
-        "certifi",
-        "click~=8.1",
-        "rich>=12.0.0",
-        "types-certifi",
-        "watchfiles",
+    modal.Image.debian_slim(python_version="3.12")
+    # Dependencias nativas de lxml, cryptography y compañía.
+    .apt_install(
+        "git",
+        "build-essential",
+        "libxml2-dev",
+        "libxslt1-dev",
+        "zlib1g-dev",
+        "libffi-dev",
+        "libssl-dev",
+        "libicu-dev",
+    )
+    .run_commands(
+        f"git clone --depth 1 https://github.com/searxng/searxng {SEARXNG_HOME}",
+    )
+    .run_commands(
+        f"cd {SEARXNG_HOME} && pip install -r requirements.txt -r requirements-server.txt",
     )
     .add_local_file("searxng/settings.yml", TEMPLATE_PATH)
-    .add_local_file("searxng/modal_entrypoint.sh", MODAL_ENTRYPOINT_PATH)
     .add_local_file("backend/app/searxng_proxy.py", PROXY_PATH)
 )
 
 
-def _wait_for_port(host: str, port: int, timeout: float = 40.0) -> bool:
+def _wait_for_port(host: str, port: int, timeout: float = 60.0) -> bool:
     """Espera a que SearXNG abra su puerto antes de exponer el proxy."""
 
     deadline = time.monotonic() + timeout
@@ -110,10 +112,10 @@ def private_searxng() -> None:
         "SEARXNG_PUBLIC_INSTANCE": "false",
     }
 
-    # SearXNG en segundo plano, solo en loopback y con argumentos explícitos.
+    # SearXNG en segundo plano, solo en loopback.
     subprocess.Popen(
         [
-            f"{SEARXNG_HOME}/.venv/bin/granian",
+            str(Path(sys.executable).with_name("granian")),
             "--interface", "wsgi",
             "--host", "127.0.0.1",
             "--port", str(SEARXNG_PORT),

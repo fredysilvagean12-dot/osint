@@ -36,13 +36,12 @@
   acotado (15 s total). Corre concurrentemente con el proveedor principal dentro de `search()` y todo pasa
   por `dedupe_hits()`. Verificado en vivo: `searxng.world` y `suche.rzgierskopp.de` responden JSON
   (3 hits de DuckDuckGo + 2 de SearXNG sin duplicados); el resto de públicas suele bloquearlo.
-- **SearXNG privado en Modal:** `modal_searxng.py` despliega la imagen oficial `searxng/searxng`
-  con el `ENTRYPOINT` anulado (Modal exige `exec "$@"`), Python 3.12 y las dependencias del runtime.
-  SearXNG escucha en `127.0.0.1:8081` y `searxng_proxy.py` expone `0.0.0.0:8080` con
-  `Authorization: Bearer`; la raíz `/` responde 200 sin token para el healthcheck. Endpoint:
-  `https://fredysilvagean12--osint-searxng-private-searxng.us-east.modal.run`. El token está en el
-  secreto de GitHub `RASTRO_SEARXNG_BEARER_TOKEN`, en `searxng-secrets` y en `osint-secrets`.
-  Con escala a cero el arranque en frío ronda 1-2 minutos.
+- **SearXNG privado en Modal:** `modal_searxng.py` instala SearXNG desde su código oficial en
+  `debian_slim` (la imagen Docker oficial no es ejecutable en Modal) y lo arranca en `127.0.0.1:8081`;
+  `searxng_proxy.py` expone `[::]:8080` con `Authorization: Bearer` y la raíz `/` responde 200 sin token
+  para el healthcheck. Endpoint: `https://fredysilvagean12--osint-searxng-private-searxng.us-east.modal.run`.
+  El token está en el secreto de GitHub `RASTRO_SEARXNG_BEARER_TOKEN`, en `searxng-secrets` y en
+  `osint-secrets`. Con escala a cero el arranque en frío ronda 1-2 minutos.
 
 ## Archivos modificados
 
@@ -60,8 +59,8 @@
 - `backend/app/websearch.py` — `_search_searxng`, `_search_primary` y `dedupe_hits`.
 - `backend/tests/test_websearch.py` — pruebas de rotación SearXNG, flag y deduplicación.
 - `backend/.env`, `backend/.env.example` — variables SearXNG (flag activado en local).
-- `modal_searxng.py` — app SearXNG privada en Modal (imagen oficial, proxy y escala a cero).
-- `searxng/settings.yml`, `searxng/modal_entrypoint.sh` — configuración JSON/sin limiter y entrypoint compatible con Modal.
+- `modal_searxng.py` — app SearXNG privada en Modal (instalación desde código oficial, proxy y escala a cero).
+- `searxng/settings.yml` — configuración JSON, sin limiter y con logs en WARNING.
 - `backend/app/searxng_proxy.py`, `backend/tests/test_searxng_proxy.py` — proxy Bearer con healthcheck en `/` y pruebas.
 - `.github/workflows/deploy-modal.yml` — `RASTRO_ENABLE_YANDEX_UPLOAD=true` y `RASTRO_ENABLE_SEARXNG=true` en el secreto de Modal.
 - `backend/README.md` — variables y módulos con SearXNG.
