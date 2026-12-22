@@ -28,7 +28,7 @@ Rastro se divide en dos piezas independientes que comparten lenguaje visual y mo
 | Backend | Python 3.11+, FastAPI, asyncio, httpx |
 | Streaming | SSE (`text/event-stream`) |
 | Visión | InsightFace, OpenCV y NumPy (opcionales) |
-| Pruebas | 21 pruebas de backend + verificaciones de frontend con jsdom |
+| Pruebas | 51 pruebas de backend + verificaciones de frontend con jsdom |
 | CI/CD | GitHub Actions → GitHub Pages + ZIP descargable |
 | Estado | Frontend conectado al backend local; InsightFace activo en Termux; modo demostración solo si el servidor está apagado |
 
@@ -55,7 +55,7 @@ Rastro se divide en dos piezas independientes que comparten lenguaje visual y mo
 5. `FaceEngine` decodifica la imagen con OpenCV, detecta el rostro de mayor área y obtiene un embedding 512-D normalizado con InsightFace (`buffalo_l`). Si faltan dependencias, degrada a detección OpenCV o a modo sin rostro.
 6. `FaceMatcher` descarga las fotos de perfil candidatas con validación anti-SSRF y límite de tamaño, calcula similitud coseno y convierte el valor a porcentaje 0–100.
 7. `ranking.py` combina similitud facial y pistas, asigna nivel de coincidencia, deduplica por URL canónica y ordena el resultado final.
-8. Se añadieron 21 pruebas con pytest y un job de backend en GitHub Actions.
+8. Se añadieron 51 pruebas con pytest y un job de backend en GitHub Actions.
 
 ### 2.3 Decisiones de diseño
 
@@ -97,7 +97,7 @@ osint/
 │   │       ├── email_lookup.py    Sintaxis, MX, desechables y Gravatar
 │   │       ├── phone_lookup.py    phonenumbers + búsqueda pública
 │   │       └── web_lookup.py      Dorks abiertos + registros públicos
-│   ├── tests/                     40 pruebas: ranking, certeza, correlación, alias, API, SSE...
+│   ├── tests/                     51 pruebas: ranking, certeza, correlación, alias, API, SSE...
 │   ├── requirements.txt           Dependencias base
 │   ├── requirements-dev.txt       Base + pytest
 │   ├── requirements-ml.txt        Base + OpenCV/InsightFace/ONNX Runtime
@@ -106,7 +106,14 @@ osint/
 │   └── README.md                  Documentación detallada de la API
 ├── .github/
 │   └── workflows/
-│       └── build.yml              Web + pruebas de backend + despliegue Pages
+│       ├── build.yml              Web + pruebas de backend + despliegue Pages
+│       └── deploy-modal.yml       Secretos y despliegue del backend y SearXNG en Modal
+├── searxng/
+│   ├── settings.yml               Configuración JSON, sin limiter, logs en WARNING
+│   └── modal_entrypoint.sh        Entrypoint compatible con Modal
+├── modal_app.py                  Backend FastAPI desplegado en Modal
+├── modal_searxng.py              SearXNG privado + proxy Bearer en Modal
+├── Dockerfile                    Imagen alternativa para un Space (puerto 7860)
 ├── .gitignore
 ├── REPORTE_PROYECTO.md            Reporte de construcción y decisiones
 ├── ESTADO.md                      Estado actual y siguiente paso
@@ -327,7 +334,7 @@ Backend:
 ```bash
 cd /data/data/com.termux/files/home/osint/backend
 .venv/bin/python -m pytest -q
-# 40 passed
+# 51 passed
 ```
 
 Cobertura de las pruebas:
@@ -391,7 +398,7 @@ Esta entrega es una aplicación web, no una app Android nativa, por lo que el pi
 ## 12. Estado actual
 
 - Frontend completo, publicado y conectado al backend desplegado en Modal por SSE.
-- Backend completo, con 40 pruebas superadas.
+- Backend completo, con 51 pruebas superadas.
 - Búsqueda inversa real con subida temporal + Google Lens (SerpApi), probada de extremo a extremo.
 - InsightFace activo con `buffalo_l` en Modal (y `buffalo_s` en Termux local): misma foto 100 %, personas distintas 0 %.
 - Índice de certeza progresivo visible en la síntesis y en cada tarjeta: sube de base → alta → máxima al cruzar foto, nombre/alias, correo y teléfono.

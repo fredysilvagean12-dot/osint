@@ -24,7 +24,7 @@
 - **Interfaz:** cada tarjeta muestra las insignias de pistas, el nivel de certeza (`N pistas`) y la línea de
   evidencia (por ejemplo `Rostro 85 % + Alias` o `3 pistas unidas`). La síntesis resume cuántos resultados
   alcanzan alta o máxima certeza. El evento SSE `plan` indica el techo de certeza según los datos ingresados.
-- **Pruebas:** `backend/.venv/bin/python -m pytest -q` → **40 pruebas aprobadas**.
+- **Pruebas:** `backend/.venv/bin/python -m pytest -q` → **51 pruebas aprobadas**.
 - **Despliegue:** los dos flujos de GitHub Actions (`Build y despliegue web` y `Deploy to Modal`) terminaron en
   verde para el commit de certeza progresiva.
 - **Yandex Images activado:** en local ya estaba con `RASTRO_ENABLE_YANDEX_UPLOAD=true` en `backend/.env`

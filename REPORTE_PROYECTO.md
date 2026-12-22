@@ -31,7 +31,7 @@ Repositorio: [github.com/fredysilvagean12-dot/osint](https://github.com/fredysil
 6. `FaceMatcher` descarga las fotos de perfil de los candidatos con protección anti-SSRF, límite de tamaño y concurrencia controlada; luego puntúa, deduplica y ordena.
 7. Se añadió la búsqueda inversa real: la foto se sube a un host temporal (**catbox.moe** y respaldos **pomf.lain.la**, **qu.ax**, **tmpfiles.org**, **0x0.st**) para obtener una URL pública verificada y se consulta **Google Lens vía SerpApi**; los resultados se estructuran con enlace, título, miniatura y nivel de coincidencia. También se amplió CORS para el frontend local y GitHub Pages.
 8. Se activó **InsightFace** en Termux/Android ARM64 con paquetes nativos (`python-numpy`, `python-onnxruntime`, `opencv-python`, `python-scipy`, `python-scikit-image`), `insightface 2.2` sin recompilar y el modelo `buffalo_s`. Como Termux no tiene el paquete `onnx`, `app/onnx_compat.py` expone su API de metadatos sobre onnxruntime.
-9. Se añadieron 21 pruebas (ranking, alias, parser de DuckDuckGo, proveedores inversos, subida de imagen, matching y flujo SSE de la API) y un job de backend en GitHub Actions.
+9. Se añadieron 51 pruebas (ranking, certeza, correlación, alias, parser de DuckDuckGo, proveedores inversos, subida de imagen, matching, websearch, proxy SearXNG y flujo SSE de la API) y un job de backend en GitHub Actions.
 
 ### Decisiones de diseño
 
@@ -61,19 +61,27 @@ osint/
 │   │   ├── search.py             Orquestación asyncio + SSE
 │   │   ├── face.py               InsightFace/OpenCV y similitud facial
 │   │   ├── matching.py           Comparación cara ↔ fotos candidatas
-│   │   ├── ranking.py            Puntuación, deduplicación y orden
+│   │   ├── ranking.py            Certeza progresiva, puntuación y orden
+│   │   ├── correlation.py        Cruce de pistas por perfil, handle y alias
 │   │   ├── images.py             Sniffing, límites y anti-SSRF
 │   │   ├── uploader.py           Subida temporal de la foto (catbox.moe / 0x0.st)
 │   │   ├── onnx_compat.py        Metadatos de onnx sobre onnxruntime
-│   │   ├── websearch.py          Serper.dev o DuckDuckGo HTML
+│   │   ├── websearch.py          Serper.dev, DuckDuckGo HTML, SearXNG y SerpApi
+│   │   ├── searxng_proxy.py       Proxy Bearer del SearXNG privado
 │   │   ├── aliases.py            Variantes de alias
 │   │   └── modules/              Cinco módulos OSINT async
-│   ├── tests/                    21 pruebas
+│   ├── tests/                    51 pruebas
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── requirements-ml.txt
 │   └── README.md
-├── .github/workflows/build.yml   Web + pruebas de backend
+├── searxng/                      settings.yml y entrypoint para Modal
+├── modal_app.py                  Backend FastAPI desplegado en Modal
+├── modal_searxng.py              SearXNG privado + proxy Bearer en Modal
+├── Dockerfile                    Imagen alternativa para un Space (puerto 7860)
+├── .github/workflows/
+│   ├── build.yml                 Web + pruebas de backend + Pages
+│   └── deploy-modal.yml          Despliegue del backend y SearXNG en Modal
 ├── README.md
 ├── REPORTE_PROYECTO.md
 └── ESTADO.md
@@ -86,6 +94,8 @@ osint/
 **Frontend:** HTML5, CSS3 (Grid, Flexbox, custom properties, gradientes cónicos), JavaScript ES2020+ sin frameworks, SVG inline. Pruebas con jsdom.
 
 **Backend:** Python 3.11+, FastAPI, Uvicorn, asyncio, httpx, python-multipart, python-dotenv, dnspython, phonenumbers. Opcional: numpy, OpenCV, InsightFace, ONNX Runtime. Pruebas: pytest.
+
+**Despliegue:** Modal (backend y SearXNG privado con proxy Bearer), GitHub Actions y GitHub Pages.
 
 **Fragmentos clave:**
 
@@ -203,7 +213,7 @@ curl -N -X POST http://127.0.0.1:8000/api/search/stream \
 cd backend
 pip install -r requirements-dev.txt
 pytest
-# 21 passed
+# 51 passed
 ```
 
 **Publicación:** el repositorio está versionado con Git y se publica en GitHub. Cada push a `main` ejecuta el workflow **Build y despliegue web**: valida el frontend, genera el ZIP, publica Pages y corre las pruebas del backend. El artefacto descargable queda en la pestaña **Actions**.
