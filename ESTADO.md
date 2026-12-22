@@ -68,9 +68,12 @@
 
 ## Siguiente paso exacto
 
-1. Tras el push, verificar en el backend de Modal que una búsqueda web trae resultados con `engine` `searxng`
-   además de DuckDuckGo. Si no aparecen, comprobar que la instancia siga sirviendo `format=json` o autoalojar
-   SearXNG (las públicas suelen bloquearlo).
+0. **Bloqueo actual:** el workspace de Modal respondió `has exceeded its spend limit`. Hay que recargar
+   saldo o subir el límite en los ajustes de Modal; sin eso no arrancan contenedores nuevos ni se puede
+   verificar en vivo el SearXNG privado. El último workflow de despliegue falla solo por ese motivo.
+1. Cuando el límite esté resuelto, verificar el SearXNG privado: `GET /` debe dar 200 y
+   `GET /search?q=test&format=json` con `Authorization: Bearer` debe dar 200 JSON. Si no aparecen
+   resultados con `engine` `searxng`, revisar los logs de la app `osint-searxng` en Modal.
 2. Probar una búsqueda con foto en la web para confirmar que Yandex Images responde además de Google Lens.
 3. Probar la web (`https://fredysilvagean12-dot.github.io/osint/`) con una búsqueda que agregue pistas de una
    en una (foto → nombre → correo/teléfono) y comprobar que el nivel de certeza sube.
